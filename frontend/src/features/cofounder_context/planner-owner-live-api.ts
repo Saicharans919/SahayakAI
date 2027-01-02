@@ -38,7 +38,7 @@ const eq=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const casePath=(id:string)=>{if(!ownerToken(id))return fail("authority");return "/v1/cofounder/planner/cases/"+encodeURIComponent(id)};
 const venturePath=(id:string)=>{if(!ownerUUID(id))return fail("authority");return "/v1/cofounder/planner/ventures/"+id};
 const safe=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&Array.from(v).length<=600&&v.trim()===v&&redactFounderText(v)===v&&!hasAmbiguousNumericToken(v)&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(v);
-function actionAllowed(body:PlannerRequest,current:OwnerLiveCaseProjection|null){
+export function ownerActionAllowed(body:PlannerRequest,current:OwnerLiveCaseProjection|null){
  const a=body.action,prior=current?.turn;
  if(body.version!=="founder-planner-ui-v1"||!["en","te","hi"].includes(body.locale))return false;
  if(a.kind==="start")return body.case_ref===null&&safe(a.text);
@@ -48,7 +48,8 @@ function actionAllowed(body:PlannerRequest,current:OwnerLiveCaseProjection|null)
  const i=prior.interaction;
  if(a.kind==="answer")return i.kind==="question"&&a.question_id===i.id&&safe(a.text);
  if(a.kind==="consider")return i.kind==="options"&&i.options.some(o=>o.id===a.hypothesis_id);
- if(a.kind==="review_task")return i.kind==="task"&&i.task.status==="ready_to_review"&&a.task_id===i.task.id;
+ // A blocked task is the canonical post-edit / stale-plan review prompt.
+ if(a.kind==="review_task")return i.kind==="task"&&a.task_id===i.task.id;
  return false;
 }
 
@@ -67,7 +68,7 @@ function readOwnerProjection(raw:unknown,locale:PlannerLocale,day:string,mock:bo
   admitOwnerLivePlannerCase(raw,locale,day,redactFounderText,model,expected,allowResumed)?.view??null;
 }
 function exactAfterTurn(raw:unknown,body:PlannerRequest,prior:OwnerLiveCaseProjection|null,day:string){
- if(!exactKeys(body,["version","locale","case_ref","action"])||!exactAction(body.action)||!actionAllowed(body,prior))return fail("authority");
+ if(!exactKeys(body,["version","locale","case_ref","action"])||!exactAction(body.action)||!ownerActionAllowed(body,prior))return fail("authority");
  const turn=admitPlannerTurn(raw,body.locale,prior?.turn??null,new Set(prior?["snapshot:"+prior.ref.snapshot_id,prior.turn.turn_id]:[]),day);
  if(!turn||!plannerTurnDisplaySafe(turn,redactFounderText)||turn.case_ref.revision!==(prior?prior.ref.revision+1:1))return fail("uncertain");
  return turn;
@@ -130,7 +131,7 @@ function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
  }
  async function request(body:PlannerRequest,signal:AbortSignal){
    const payload=structuredClone(body),lease=last,prior=body.action.kind==="start"?null:last;
-   if(!exactKeys(payload,["version","locale","case_ref","action"])||!exactAction(payload.action)||!actionAllowed(payload,prior))return fail("authority");
+   if(!exactKeys(payload,["version","locale","case_ref","action"])||!exactAction(payload.action)||!ownerActionAllowed(payload,prior))return fail("authority");
    return wire.checked(signal,{consent:true,writes:false},async(csrf,locale)=>{
      if(last!==lease||payload.locale!==locale)return fail("stale");
      const raw=await wire.json("/v1/cofounder/planner/turn",signal,payload,csrf,payload.locale);
@@ -144,10 +145,11 @@ function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
  }
  async function editCase(id:string,body:PlannerEdit,signal:AbortSignal){
    const prior=last,payload=structuredClone(body);
-   if(!prior||prior.ref.case_id!==id||payload.expected_revision!==prior.ref.revision||payload.expected_as_of!==prior.ref.as_of||payload.expected_snapshot_id!==prior.ref.snapshot_id)return fail("stale");
-   return wire.checked(signal,{consent:false,writes:false},async(csrf,locale)=>{
-     if(last!==prior||payload.locale!==locale)return fail("stale");
-     const after=await project(await wire.json(casePath(id)+"/edit",signal,payload,csrf,locale),locale,signal,undefined,resumed);
+   if(!prior||prior.ref.case_id!==id||payload.expected_revision!==prior.ref.revision||payload.expected_as_of!==prior.ref.as_of||payload.expected_snapshot_id!==prior.ref.snapshot_id||payload.locale!==prior.turn.locale)return fail("stale");
+   return wire.checked(signal,{consent:false,writes:false},async(csrf)=>{
+     // A review belongs to the displayed authoritative turn, even if the UI language has changed.
+     if(last!==prior)return fail("stale");
+     const after=await project(await wire.json(casePath(id)+"/edit",signal,payload,csrf,payload.locale),payload.locale,signal,undefined,resumed);
      if(!admitsReviewedEdit(prior,after,payload)||after.savedVentureRevision!==prior.savedVentureRevision)return fail("uncertain");
      last=after;return after;
    });
