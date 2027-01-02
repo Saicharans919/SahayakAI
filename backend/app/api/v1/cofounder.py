@@ -1,14 +1,16 @@
 """Unified AI Co-Founder API ('AI Proposes, Founder Approves')."""
 
 import asyncio
+import hashlib
 import json
+import os
 import re
 import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from hmac import compare_digest
 from typing import Annotated
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import (
     APIRouter,
@@ -39,10 +41,19 @@ from app.api.v1.context import (
     get_active_business_profile_in_tx,
 )
 from app.core.config import get_settings
-from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
+from app.core.database import (
+    ensure_founder_exists_in_tx,
+    founder_rls_transaction,
+    founder_venture_rls_transaction,
+)
 from app.core.exceptions import SahayakError
 from app.core.features import require_domain_enabled, require_feature
-from app.core.guardrails import require_egress_allowed, resolve_audience_mode
+from app.core.guardrails import (
+    require_adult_audience,
+    require_egress_allowed,
+    require_writes_allowed,
+    resolve_audience_mode,
+)
 from app.core.language import (
     localize_action_type,
     normalize_bcp47_lang,
@@ -56,6 +67,7 @@ from app.core.uploads import DEFAULT_MAX_AUDIO_BYTES, read_bounded_upload
 from app.models.audit import AuditEvent
 from app.models.finance import FinancialScenario, Transaction
 from app.models.founder import Consent, FounderContext
+from app.models.venture_case import VentureCase, VentureCaseRevision
 from app.schemas.decision_receipt import DecisionReceiptV1, enforce_decision_receipt_invariants
 from app.schemas.domain import (
     CoFounderActiveBusinessInput,
@@ -690,6 +702,92 @@ async def _save_profit_approval(session, founder_id, plan, pack, out, lang):
     return row.id, out.actual_profit_inr
 
 
+def _setup_venture_conflict() -> SahayakError:
+    return SahayakError(
+        code="VENTURE_SETUP_CONFLICT",
+        message_en="This business approval is already recorded or has changed. Open My Business and review it before trying again.",
+        message_te="ఈ వ్యాపార ఆమోదం ఇప్పటికే సేవ్ అయింది లేదా మారింది. మళ్లీ ప్రయత్నించే ముందు నా వ్యాపారం చూడండి.",
+        message_hi="यह कारोबार मंज़ूरी पहले से दर्ज है या बदल गई है। फिर कोशिश करने से पहले मेरा कारोबार देखें।",
+        status_code=409,
+    )
+
+
+def _setup_venture_digest(setup, savings, reserve) -> str:
+    reviewed = setup.model_dump(mode="json", exclude={"venture_operation_id"})
+    # Decimal equivalence across JSON number/string and differing trailing zeroes.
+    reviewed.update(
+        daily_hours=format(setup.daily_hours.normalize(), "f"),
+        total_savings_inr=str(savings),
+        household_reserve_inr=str(reserve),
+    )
+    encoded = json.dumps(reviewed, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(("sahayak.legacy-setup.v1\0" + encoded).encode()).hexdigest()
+
+
+async def _prior_setup_venture(session, founder_id, venture_id, digest):
+    row = (await session.execute(select(VentureCase).where(
+        VentureCase.founder_id == founder_id, VentureCase.venture_id == venture_id,
+    ).with_for_update())).scalar_one_or_none()
+    if row is None:
+        return None
+    rev = (await session.execute(select(VentureCaseRevision).where(
+        VentureCaseRevision.founder_id == founder_id,
+        VentureCaseRevision.venture_id == venture_id,
+        VentureCaseRevision.case_revision == 1,
+    ))).scalar_one_or_none()
+    snapshot = rev.snapshot_json if rev is not None else {}
+    if (row.status != "active" or row.case_revision != 1 or rev is None
+            or rev.event_kind != "created"
+            or snapshot.get("legacy_setup_digest") != digest):
+        raise _setup_venture_conflict()
+    try:
+        prior_limit = quantize_inr(snapshot["approval_business_limit_inr"])
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        raise _setup_venture_conflict() from None
+    if not prior_limit.is_finite() or prior_limit < ZERO:
+        raise _setup_venture_conflict()
+    return prior_limit
+
+
+async def _create_setup_venture(session, founder_id, venture_id, setup, pack, digest, limit):
+    now = datetime.now(UTC)
+    entry = "existing_operator" if setup.entry_mode == "already_running" else "challenge_idea"
+    facts = {
+        "offering_name": setup.offering_name,
+        "business_category": pack.business_category,
+        "unit_label": setup.unit_label or pack.unit_label,
+        "daily_hours": format(setup.daily_hours.normalize(), "f"),
+        "skills": list(setup.skills),
+        "equipment": list(setup.equipment),
+    }
+    case = VentureCase(
+        id=uuid4(), founder_id=founder_id, venture_id=venture_id, label=setup.offering_name.strip(),
+        entry_mode=entry, business_category=pack.business_category, status="active",
+        case_revision=1, confirmed_facts_json=facts, withdrawn_dependencies_json=[],
+        work_place=None, sell_place=None, channel=None, authored_text=None,
+        created_at=now, updated_at=now,
+    )
+    session.add(case)
+    await session.flush()
+    snapshot = {
+        "label": case.label, "entry_mode": entry, "business_category": case.business_category,
+        "status": "active", "case_revision": 1, "work_place": None, "sell_place": None,
+        "channel": None, "confirmed_fact_keys": sorted(facts), "withdrawn_count": 0,
+        "legacy_setup_digest": digest, "approval_business_limit_inr": str(limit),
+    }
+    session.add(VentureCaseRevision(
+        id=uuid4(), founder_id=founder_id, venture_id=venture_id, case_revision=1,
+        event_kind="created", changed_fields_json=sorted(snapshot), snapshot_json=snapshot,
+        created_at=now,
+    ))
+    session.add(AuditEvent(
+        founder_id=founder_id, event_type="venture_case_created", entity_type="venture_cases",
+        entity_id=str(venture_id), operation_id=str(setup.venture_operation_id),
+        payload_json={"case_revision": 1, "entry_mode": entry, "source": "legacy_business_setup",
+                      "setup_digest": digest},
+    ))
+
+
 @router.post(
     "/apply",
     dependencies=[Depends(rate_limit_dependency("cofounder.apply", max_requests=40))],
@@ -700,6 +798,7 @@ async def apply_cofounder_proposal(
     payload: CoFounderApplyRequest,
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
+    request: Request = None,
 ) -> CoFounderApplyResponse:
     lang = resolve_request_language(payload.language_code, accept_language, default="te")
     # Reject personal government IDs before any write; do not echo the offending input.
@@ -723,8 +822,52 @@ async def apply_cofounder_proposal(
         reserve = quantize_inr(setup.household_reserve_inr)
         limit = compute_business_limit(total_savings=savings, household_reserve=reserve)
 
+        venture_id = None
+        digest = None
+        if setup.venture_operation_id is not None and can_persist and founder_id is not None:
+            if request is None or request.headers.get("X-Sahayak-Audience", "").strip().lower() != "adult":
+                raise SahayakError(code="AUDIENCE_RESTRICTED", status_code=403,
+                    message_en="Choose adult mode before saving an actual business.",
+                    message_te="వ్యాపారం సేవ్ చేయడానికి పెద్దల మోడ్ ఎంచుకోండి.",
+                    message_hi="कारोबार सेव करने से पहले वयस्क मोड चुनें।")
+            require_adult_audience(request)
+            if os.getenv("RENDER_AUTH_TEST_MODE") or get_settings().staging_demo_enabled:
+                raise SahayakError(code="VENTURE_SETUP_UNAVAILABLE", status_code=403,
+                    message_en="A real business cannot be saved in this test or demo.",
+                    message_te="ఈ పరీక్షలో నిజమైన వ్యాపారం సేవ్ చేయలేరు.",
+                    message_hi="इस परीक्षण में असली कारोबार सेव नहीं हो सकता।")
+            require_writes_allowed(request, founder_id)
+            if reserve > savings:
+                raise SahayakError(code="CAPITAL_REVIEW_REQUIRED", status_code=422,
+                    message_en="Household reserve cannot exceed your total reported savings. Review the amounts.",
+                    message_te="ఇంటి కోసం ఉంచే మొత్తం మీ పొదుపు కంటే ఎక్కువ కాకూడదు. మొత్తాలు సరిచూడండి.",
+                    message_hi="घर के लिए रखी राशि कुल बचत से अधिक नहीं हो सकती। रकम जाँचें।")
+            if not 1 <= len(setup.offering_name.strip()) <= 80:
+                raise SahayakError(code="VENTURE_LABEL_REVIEW", status_code=422,
+                    message_en="Please use a business name of 80 characters or less.",
+                    message_te="దయచేసి 80 అక్షరాలకు మించని వ్యాపార పేరు ఇవ్వండి.",
+                    message_hi="कृपया 80 अक्षरों तक का कारोबार नाम दें।")
+            venture_id = uuid5(NAMESPACE_URL,
+                f"sahayakai:legacy-business-setup:v1:{founder_id}:{setup.venture_operation_id}")
+            digest = _setup_venture_digest(setup, savings, reserve)
+
         if can_persist and founder_id is not None:
-            async with founder_rls_transaction(founder_id) as session:
+            scope = (founder_venture_rls_transaction(founder_id, venture_id)
+                     if venture_id is not None else founder_rls_transaction(founder_id))
+            async with scope as session:
+                if venture_id is not None:
+                    await ensure_founder_exists_in_tx(session, founder_id)
+                    await lock_owner_ledger(session, founder_id)
+                    prior_limit = await _prior_setup_venture(session, founder_id, venture_id, digest)
+                    if prior_limit is not None:
+                        return CoFounderApplyResponse(
+                            applied=True, persisted_remotely=True, apply_type="business_setup",
+                            venture_id=venture_id, venture_case_revision=1,
+                            message=_msg(lang, "వ్యాపారం ఇప్పటికే సేవ్ అయింది.",
+                                         "कारोबार पहले से सेव है।", "Business already saved."),
+                            total_savings_inr=savings, household_reserve_inr=reserve,
+                            business_limit_inr=prior_limit,
+                        )
                 existing = await _confirmed_firewall(session, founder_id, for_update=True)
                 if existing is not None:
                     saved_savings, saved_reserve, saved_limit = _firewall_values(existing)
@@ -784,11 +927,17 @@ async def apply_cofounder_proposal(
                     entry_mode=setup.entry_mode,
                     typed_cap_review=True,
                 )
+                if venture_id is not None:
+                    await _create_setup_venture(
+                        session, founder_id, venture_id, setup, pack, digest, limit,
+                    )
 
         return CoFounderApplyResponse(
             applied=True,
             persisted_remotely=can_persist,
             apply_type="business_setup",
+            venture_id=venture_id,
+            venture_case_revision=1 if venture_id is not None else None,
             message=_msg(
                 lang,
                 f"'{setup.offering_name}' నా వ్యాపారంలో సేవ్ అయింది ✓. సురక్షిత వ్యాపార బడ్జెట్ ₹{limit}.",

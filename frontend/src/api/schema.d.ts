@@ -3746,6 +3746,10 @@ export interface components {
             total_savings_inr?: string | null;
             /** Transaction Id */
             transaction_id?: string | null;
+            /** Venture Case Revision */
+            venture_case_revision?: number | null;
+            /** Venture Id */
+            venture_id?: string | null;
             /** Warning Text */
             warning_text?: string | null;
         };
@@ -3858,6 +3862,8 @@ export interface components {
              * @default pack
              */
             unit_label: string;
+            /** Venture Operation Id */
+            venture_operation_id?: string | null;
         };
         /** CoFounderClarifyCritique */
         CoFounderClarifyCritique: {

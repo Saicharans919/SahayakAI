@@ -3713,6 +3713,30 @@
             ],
             "title": "Transaction Id"
           },
+          "venture_case_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venture Case Revision"
+          },
+          "venture_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venture Id"
+          },
           "warning_text": {
             "anyOf": [
               {
@@ -3989,6 +4013,18 @@
             "maxLength": 40,
             "title": "Unit Label",
             "type": "string"
+          },
+          "venture_operation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venture Operation Id"
           }
         },
         "required": [
