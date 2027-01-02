@@ -88,7 +88,15 @@ jobs:
           exit 1
       - name: Actual migrations, owner cookie, isolated ASGI, durable attempt hold, cleanup
         working-directory: backend
-        run: uv run --no-sync pytest -q -rs tests/contract/test_hosted_judge_pg_ci.py
+        run: |
+          uv run --no-sync pytest -q -rs tests/contract/test_hosted_judge_pg_ci.py --junitxml="$RUNNER_TEMP/hosted-judge-pg.xml"
+          python - <<'PYTEST_XML'
+          import os
+          import xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "hosted-judge-pg.xml")).getroot()
+          cases = root.findall(".//testcase")
+          assert len(cases) == 1 and not any(c.find(k) is not None for c in cases for k in ("skipped", "failure", "error"))
+          PYTEST_XML
       - name: Remove transient certificate files
         if: always()
         run: rm -f "$RUNNER_TEMP/judge.key" "$RUNNER_TEMP/judge.crt"

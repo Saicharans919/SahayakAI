@@ -58,11 +58,16 @@ real founder records, or hosted tests have occurred.
    function. Provide the JWT secret itself only through the deployment secret settings. Do not copy
    authentication, test-account passwords, consent rows, real data, or source
    credentials from g2. Never grant business writes.
-3. Provision a separate persistent volume, create the empty revocation file
-   once (mode 0600, app user, owned dedicated volume), only before the
-   first invitation. Never recreate/reset a missing/corrupt file after a run;
-   the service refuses missing file. A persistent disk requires an appropriate
-   hosting plan; the sample blueprint is preparation only, not permission to pay.
+3. Provision a separate persistent volume. On the first held deployment only,
+   set JUDGE_INITIALIZE_BARRIER=true with JUDGE_ACTUAL_ENABLED=false, global
+   EMERGENCY_STOP_EGRESS=true, and no JUDGE_GEMINI_API_KEY. Startup verifies
+   actual DB/role/marker/owner and zero auth/audit history before exclusive
+   0600 creation (never truncate or follow a symlink). Verify held readiness,
+   disable the initialization flag, redeploy held, and only then consider
+   activation. A missing/corrupt file after any history is HOLD, never recreate.
+   A persistent disk requires an appropriate hosting plan; verify availability
+   and actual cost at approval. The sample blueprint is preparation only,
+   not permission to commission paid infrastructure.
 4. Apply reviewed `render-ai-judge.yaml` with global stops held and no key.
    Use exactly the runtime postgresql+asyncpg DSN with ssl=require and independent JWT secret via the secret
    settings; ensure actual origin exactly matches. No automatic deployment.

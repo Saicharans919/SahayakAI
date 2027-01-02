@@ -2,6 +2,7 @@
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -21,7 +22,7 @@ from tests.unit.test_judge_event import proof  # noqa: F401 -- reuse the existin
 
 def settings(tmp_path):
     barrier = tmp_path / "judge-revocations"
-    barrier.touch()
+    barrier.touch(mode=0o600)
     return Settings(_env_file=None, app_env="staging", require_cookie_session_auth=True,
         require_explicit_audience_gate=True, emergency_stop_writes=True, emergency_stop_egress=True,
         revocation_barrier_required=True, revocation_barrier_path=str(barrier),
@@ -195,3 +196,85 @@ async def test_actual_mounted_fixed_lease_turn_dispatch_and_close(proof, monkeyp
         release.set()
         planner_session_store.clear()
         synthetic_test_session_store.clear()
+
+
+@pytest.mark.asyncio
+async def test_unexpected_service_exception_never_bubbles_to_server_log(tmp_path, monkeypatch):
+    cfg = settings(tmp_path)
+    cfg.emergency_stop_egress = False
+    monkeypatch.setattr(service, "get_settings", lambda: cfg)
+    monkeypatch.setenv("JUDGE_PROFILE_MODE", service.MODE)
+    monkeypatch.setenv("JUDGE_ACTUAL_ENABLED", "true")
+    monkeypatch.setenv("JUDGE_GEMINI_API_KEY", "fixture-key-never-egressed")
+    monkeypatch.setenv("JUDGE_INVITATION_EXPIRES_AT",
+                       (datetime.now(UTC)+timedelta(minutes=10)).isoformat())
+    async def internal(*_args, **_kwargs):
+        raise RuntimeError("private fixture exception never sent or logged")
+    monkeypatch.setattr(service.auth, "login_founder", internal)
+    monkeypatch.setattr(service, "check_barrier_allows", lambda *_a, **_kw: (True, None))
+    app = service.create_judge_app()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, raise_app_exceptions=True),
+            base_url=j.HOSTED_JUDGE_ORIGIN, headers={"X-Sahayak-Audience":"adult",
+                                                   "Origin":j.HOSTED_JUDGE_ORIGIN}) as client:
+        result = await client.post("/v1/auth/login",json={"phone":service.PHONE,"password":"fixture-only"})
+        assert result.status_code == 500 and result.json()["status"] == "hold"
+        assert result.headers["Cache-Control"] == "private, no-store"
+        assert "private fixture exception" not in result.text
+
+
+
+def test_cold_barrier_only_after_held_verified_zero_history(tmp_path, monkeypatch):
+    cfg = settings(tmp_path)
+    path = Path(cfg.revocation_barrier_path)
+    path.unlink()
+    monkeypatch.delenv("JUDGE_GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("JUDGE_ACTUAL_ENABLED", raising=False)
+    monkeypatch.setattr(service, "check_barrier_allows", lambda *_a, **_kw: (True, None))
+    with pytest.raises(RuntimeError):
+        service._prepare_barrier(cfg, initialize=False, historical_activity=False)
+    assert not path.exists()
+    with pytest.raises(RuntimeError):
+        service._prepare_barrier(cfg, initialize=True, historical_activity=True)
+    assert not path.exists()
+    service._prepare_barrier(cfg, initialize=True, historical_activity=False)
+    assert path.read_bytes() == b"" and path.stat().st_mode & 0o777 == 0o600
+    inode = path.stat().st_ino
+    service._prepare_barrier(cfg, initialize=True, historical_activity=False)
+    assert path.stat().st_ino == inode
+    with pytest.raises(RuntimeError):
+        service._prepare_barrier(cfg, initialize=True, historical_activity=True)
+    assert path.stat().st_ino == inode
+    path.unlink()
+    monkeypatch.setenv("JUDGE_ACTUAL_ENABLED", "true")
+    with pytest.raises(RuntimeError):
+        service._prepare_barrier(cfg, initialize=True, historical_activity=False)
+    assert not path.exists()
+    monkeypatch.delenv("JUDGE_ACTUAL_ENABLED")
+    monkeypatch.setenv("JUDGE_GEMINI_API_KEY", "fixture-key")
+    with pytest.raises(RuntimeError):
+        service._prepare_barrier(cfg, initialize=True, historical_activity=False)
+    assert not path.exists()
+    monkeypatch.delenv("JUDGE_GEMINI_API_KEY")
+    other = tmp_path/"other"
+    other.write_text("do-not-touch")
+    path.symlink_to(other)
+    with pytest.raises(RuntimeError):
+        service._prepare_barrier(cfg, initialize=True, historical_activity=False)
+    assert other.read_text() == "do-not-touch"
+
+
+def test_factory_refuses_bootstrap_with_active_invitation_or_key(tmp_path, monkeypatch):
+    cfg = settings(tmp_path)
+    monkeypatch.setattr(service, "get_settings", lambda: cfg)
+    monkeypatch.setenv("JUDGE_PROFILE_MODE", service.MODE)
+    monkeypatch.setenv("JUDGE_INITIALIZE_BARRIER", "true")
+    monkeypatch.setenv("JUDGE_ACTUAL_ENABLED", "false")
+    monkeypatch.setenv("JUDGE_GEMINI_API_KEY", "fixture-key")
+    with pytest.raises(RuntimeError, match="requires held profile"):
+        service.create_judge_app()
+    monkeypatch.delenv("JUDGE_GEMINI_API_KEY")
+    monkeypatch.setenv("JUDGE_ACTUAL_ENABLED", "true")
+    monkeypatch.setenv("JUDGE_INVITATION_EXPIRES_AT",
+                       (datetime.now(UTC)+timedelta(minutes=10)).isoformat())
+    with pytest.raises(RuntimeError, match="requires held profile"):
+        service.create_judge_app()

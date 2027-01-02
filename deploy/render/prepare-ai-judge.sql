@@ -49,7 +49,8 @@ BEGIN
  OR current_setting('judge.setup_consent') <> 'yes'
  THEN RAISE EXCEPTION 'Operator identity material or consent held'; END IF;
 END $$;
-REVOKE CONNECT ON DATABASE sahayakai_ai_judge_v1 FROM PUBLIC;
+REVOKE CONNECT, TEMPORARY ON DATABASE sahayakai_ai_judge_v1 FROM PUBLIC;
+REVOKE CREATE, TEMPORARY ON DATABASE sahayakai_ai_judge_v1 FROM sahayak_ai_judge_app;
 GRANT CONNECT ON DATABASE sahayakai_ai_judge_v1 TO sahayak_ai_judge_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC,sahayak_ai_judge_app;

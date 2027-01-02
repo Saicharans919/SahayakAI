@@ -87,9 +87,9 @@ async def test_hosted_judge_actual_pg_tls_migrations_mount_hold_and_cleanup(monk
         baseline = await business_counts()
         assert all(v == 0 for v in baseline.values())
         barrier = tmp_path/"judge-revocation.jsonl"
-        barrier.touch(mode=0o600)
+        assert not barrier.exists()
         for key,value in {
-            "JUDGE_PROFILE_MODE":service.MODE,"JUDGE_ACTUAL_ENABLED":"false",
+            "JUDGE_PROFILE_MODE":service.MODE,"JUDGE_ACTUAL_ENABLED":"false","JUDGE_INITIALIZE_BARRIER":"true",
             "APP_ENV":"staging","DATABASE_URL":runtime_dsn,"DATABASE_ADMIN_URL":"",
             "CORS_ORIGINS":j.HOSTED_JUDGE_ORIGIN,"JWT_SECRET_KEY":jwt,"JWT_EXPIRE_MINUTES":"15",
             "REQUIRE_COOKIE_SESSION_AUTH":"true","REQUIRE_EXPLICIT_AUDIENCE_GATE":"true",
@@ -106,12 +106,29 @@ async def test_hosted_judge_actual_pg_tls_migrations_mount_hold_and_cleanup(monk
             monkeypatch.setenv(key,value)
         get_settings.cache_clear()
         headers={"X-Sahayak-Audience":"adult","Origin":j.HOSTED_JUDGE_ORIGIN}
+        # A corrupted/missing marker must never create a barrier even on empty PG.
+        await fixture.execute("DELETE FROM public.sahayak_ai_judge_install")
+        rejected=service.create_judge_app()
+        with pytest.raises(RuntimeError, match="install marker held"):
+            async with rejected.router.lifespan_context(rejected):
+                pytest.fail("Broken marker admitted")
+        assert not barrier.exists()
+        await dispose_engine()
+        await fixture.execute("INSERT INTO public.sahayak_ai_judge_install VALUES($1,$2)",service.MODE,j.JUDGE_OWNER)
+
         disabled=service.create_judge_app()
         async with disabled.router.lifespan_context(disabled):
+            assert barrier.exists() and barrier.stat().st_mode & 0o777 == 0o600 and barrier.read_bytes()==b""
+            inode=barrier.stat().st_ino
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=disabled),base_url=j.HOSTED_JUDGE_ORIGIN,headers=headers) as client:
                 assert (await client.get("/ready")).json()["status"] == "held"
                 assert (await client.post("/v1/auth/login",json={"phone":service.PHONE,"password":password})).status_code==403
+        # Held, clean restart must preserve the original durable file.
+        clean_restart=service.create_judge_app()
+        async with clean_restart.router.lifespan_context(clean_restart):
+            assert barrier.exists() and barrier.stat().st_ino==inode
         assert await fixture.fetchval("SELECT count(*) FROM public.audit_events")==0
+        monkeypatch.setenv("JUDGE_INITIALIZE_BARRIER","false")
 
         # Enable the exact isolated invitation for this offline CI test only.
         # Stub the actual provider constructor before mounting. The real
@@ -176,6 +193,18 @@ async def test_hosted_judge_actual_pg_tls_migrations_mount_hold_and_cleanup(monk
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=restarted),base_url=j.HOSTED_JUDGE_ORIGIN,headers=headers) as client:
                 assert (await client.get("/ready")).json()["status"]=="held"
                 assert (await client.post("/v1/auth/login",json={"phone":service.PHONE,"password":password})).status_code==403
+        # An existing history can never recreate a missing barrier, even with
+        # explicit init opt-in on an otherwise held service.
+        barrier.unlink()
+        monkeypatch.setenv("JUDGE_ACTUAL_ENABLED","false")
+        monkeypatch.setenv("JUDGE_INITIALIZE_BARRIER","true")
+        monkeypatch.setenv("EMERGENCY_STOP_EGRESS","true")
+        get_settings.cache_clear()
+        no_repair=service.create_judge_app()
+        with pytest.raises(RuntimeError, match="initialization held"):
+            async with no_repair.router.lifespan_context(no_repair):
+                pytest.fail("Retired barrier reinitialized")
+        assert not barrier.exists()
     finally:
         await dispose_engine()
         get_settings.cache_clear()

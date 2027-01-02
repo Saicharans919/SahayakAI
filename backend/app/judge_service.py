@@ -7,6 +7,7 @@ with the durable judge event. No generic provider or business-write routes.
 import asyncio
 import json
 import os
+import stat
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -137,14 +138,49 @@ def _invitation() -> JudgeInvitation:
     return JudgeInvitation(True, expires, True)
 
 
-async def _assert_runtime(settings: Settings) -> bool:
+def _prepare_barrier(settings: Settings, *, initialize: bool, historical_activity: bool) -> None:
+    """Cold, held-only creation on the dedicated volume, never repair/reset."""
+    path = Path(settings.revocation_barrier_path)
+    if (not path.is_absolute() or not path.parent.is_dir() or path.parent.is_symlink()
+        or path.is_symlink()
+        or (os.environ.get("RENDER") == "true"
+            and path != Path("/var/data/judge/revocations.jsonl"))):
+        raise RuntimeError("Judge persistent revocation path held")
+    if initialize and (historical_activity or not settings.emergency_stop_egress
+                       or os.environ.get("JUDGE_ACTUAL_ENABLED") == "true"
+                       or os.environ.get("JUDGE_GEMINI_API_KEY")):
+        raise RuntimeError("Judge barrier initialization held")
+    if not path.exists():
+        if not initialize:
+            raise RuntimeError("Judge durable revocation file held")
+        # Explicit first-install only. Atomic exclusive creation; never truncate,
+        # repair, follow a final-component symlink, or reset an existing barrier.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path, flags, 0o600)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError:
+            raise RuntimeError("Judge first barrier creation held") from None
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or (stat.S_IMODE(info.st_mode) & 0o077)
+        or (hasattr(os, "getuid") and info.st_uid != os.getuid())):
+        raise RuntimeError("Judge revocation file ownership held")
+    if not check_barrier_allows(JUDGE_OWNER, epoch=1, require_existing_file=True)[0]:
+        raise RuntimeError("Judge revocation barrier held")
+
+
+async def _assert_runtime(settings: Settings, *, initialize_barrier: bool = False) -> bool:
     # A DSN name alone is not authority. Verify the actual role on the operator-
     # provisioned *separate* database, with a marker and no business mutations.
     _profile(settings)
-    if not Path(settings.revocation_barrier_path).is_file():
-        raise RuntimeError("Judge durable revocation file held")
-    if not check_barrier_allows(JUDGE_OWNER, epoch=1, require_existing_file=True)[0]:
-        raise RuntimeError("Judge revocation barrier held")
     async with get_engine().connect() as conn:
         identity = (await conn.execute(text("""
             SELECT current_database()=:db AND current_user=:role
@@ -159,6 +195,8 @@ async def _assert_runtime(settings: Settings) -> bool:
                     WHERE p.proowner=r.oid AND n.nspname='public')
                 AND NOT EXISTS(SELECT 1 FROM pg_database d WHERE d.datname=current_database() AND d.datdba=r.oid))
               AND NOT has_schema_privilege(current_user, 'public', 'CREATE')
+              AND NOT has_database_privilege(current_user,current_database(),'CREATE,TEMPORARY')
+              AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())
         """), {"db": HOSTED_JUDGE_DB, "role": HOSTED_JUDGE_ROLE})).scalar_one()
         if identity is not True:
             raise RuntimeError("Judge runtime identity held")
@@ -198,6 +236,13 @@ async def _assert_runtime(settings: Settings) -> bool:
         owner = (await conn.execute(text("SELECT id,display_name,preferred_language,practice_mode_enabled,erased_at FROM public.founders"))).all()
         if owner != [(JUDGE_OWNER, DISPLAY_NAME, "hi", False, None)]:
             raise RuntimeError("Judge fictional owner held")
+        # Marker and owner were verified before touching the revocation file.
+        # Any login or audit history permanently disqualifies first initialization.
+        historical_activity = (await conn.execute(text("""
+            SELECT EXISTS(SELECT 1 FROM public.auth_sessions)
+              OR EXISTS(SELECT 1 FROM public.audit_events)
+        """))).scalar_one()
+        _prepare_barrier(settings, initialize=initialize_barrier, historical_activity=historical_activity is not False)
         # A process restart must not report a used invitation as available.
         return (await conn.execute(text("""
             SELECT EXISTS(SELECT 1 FROM public.audit_events
@@ -265,6 +310,10 @@ def create_judge_app() -> FastAPI:
     cfg = get_settings()
     _profile(cfg)
     invitation = _invitation()
+    initialize_barrier = os.environ.get("JUDGE_INITIALIZE_BARRIER") == "true"
+    if initialize_barrier and (invitation.enabled or not cfg.emergency_stop_egress
+                               or os.environ.get("JUDGE_GEMINI_API_KEY")):
+        raise RuntimeError("Judge barrier initialization requires held profile")
     # Gateway-only secret, deliberately not the global GEMINI_API_KEY. No
     # provider egress at import/startup. Do not pass it to frontend/children.
     private_key = os.environ.pop("JUDGE_GEMINI_API_KEY", "")
@@ -283,8 +332,8 @@ def create_judge_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         nonlocal aborted
-        aborted = await _assert_runtime(cfg)
         try:
+            aborted = await _assert_runtime(cfg, initialize_barrier=initialize_barrier)
             yield
         finally:
             await dispose_engine()
@@ -321,7 +370,15 @@ def create_judge_app() -> FastAPI:
                 body = await request.body()
                 if len(body) != int(raw[0]) or len(body) > MAX_BODY_BYTES:
                     return JSONResponse(status_code=413, content={"status":"hold"}, headers={"Cache-Control":"private, no-store"})
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:
+            # ServerErrorMiddleware may otherwise re-raise to Uvicorn after
+            # sending an error response. Keep upstream DB/provider errors and
+            # request content out of server exception logs.
+            response = JSONResponse(status_code=500, content={
+                "status": "hold", "message": "Judge service unavailable."
+            })
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -365,6 +422,8 @@ def create_judge_app() -> FastAPI:
         require_adult_audience(request)
         if not available() or payload.phone != PHONE:
             raise _held("JUDGE_INVITATION_UNAVAILABLE")
+        if not check_barrier_allows(JUDGE_OWNER, epoch=1, require_existing_file=True)[0]:
+            raise _held("JUDGE_REVOCATION_HELD")
         result = await auth.login_founder(payload, response)
         if result.founder_id != JUDGE_OWNER:
             raise _held()
