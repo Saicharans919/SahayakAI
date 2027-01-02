@@ -91,6 +91,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   assert.equal(options.interaction.kind,"options");
   const follow=await turn(()=>submit(OPTION_FOLLOWUP),"message","en",OPTION_FOLLOWUP);
   assert.equal(follow.interaction.kind,"options");
+  assert(follow.interaction.options.every(o=>o.unknowns.some(u=>/permissions.*platform.*fees.*payout terms/i.test(u))),"Missing explicit unverified platform-service/fee/settlement constraints");
   const selected=follow.interaction.options.find(o=>/home|pre.order|ask/i.test(o.title));
   assert(selected,"Mock oracle must produce a contextual home/no-spend choice");
   await turn(()=>q("planner-consider-"+selected.id).click(),"consider","en");
@@ -169,6 +170,12 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await screen(prior);
   await turn(()=>submit(RESUMED_FOLLOWUP),"message","en",RESUMED_FOLLOWUP);
   assert.equal(prior.interaction.kind,"task");
+  assert.equal(prior.interaction.task.title,"Ask what the two interested buyers would need");
+  assert.equal(prior.interaction.task.reason,"Interest is not a confirmed paid order.");
+  assert.equal(prior.reply,"Check interest before spending.");
+  await expect(q("planner-next-task")).toContainText("Ask what the two interested buyers would need");
+  await expect(q("planner-reply")).toContainText("Check interest before spending.");
+  assert.equal((await counts()).orders,0);
   const updated=await save(venture,1); assert.notEqual(updated.submittedOperationId,saved.submittedOperationId);
   await counts(2); proof.ownerPlanVersions=2;
   await q("planner-open-saved").click();
