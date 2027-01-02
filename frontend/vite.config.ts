@@ -36,6 +36,17 @@ export default defineConfig(({mode}) => {
   envDir: "..",
   plugins: [
     react(),
+    // Use the installed app emblem as the browser icon too. The explicitly
+    // isolated proof profiles and token-scoped phone launcher do not get this
+    // tag (the phone launcher supplies its own plugin list and no publicDir).
+    ...(!privateProof ? [{
+      name: "sahayakai-brand-favicon",
+      transformIndexHtml: () => [{
+        tag: "link",
+        attrs: { rel: "icon", type: "image/svg+xml", href: "/icon.svg" },
+        injectTo: "head" as const,
+      }],
+    }] : []),
     ...(!privateProof ? [VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg"],
@@ -43,8 +54,8 @@ export default defineConfig(({mode}) => {
         name: "SahayakAI · సహాయక్ AI",
         short_name: "SahayakAI",
         description: "Voice-first everyday business helper for Indian micro-entrepreneurs",
-        theme_color: "#15663E",
-        background_color: "#FAF7F2",
+        theme_color: "#0e5e56",
+        background_color: "#faf8f3",
         display: "standalone",
         lang: "te",
         icons: [

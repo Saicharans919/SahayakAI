@@ -269,3 +269,82 @@
 .auth-test-notice{display:grid!important;grid-template-columns:minmax(0,1fr);gap:0!important}
 .auth-test-notice .stage-preview-details{min-width:0;max-width:100%}
 .auth-test-notice .stage-preview-details summary{max-width:100%;min-height:48px;width:fit-content}
+
+/* Seva entry and guided work: distinct choices, readable task hierarchy and
+   quieter supporting actions. The geometry/behavior of the intake grid stays
+   unchanged; all theme colours and Indic line heights come from tokens.css. */
+.trial-wordmark strong { font-size:1.2rem; font-weight:800; line-height:1.25; letter-spacing:-.02em; }
+.practice-page:has(.practice-choices) { padding-block:clamp(20px,4vw,46px); }
+.practice-heading h1 { font-size:clamp(1.65rem,3.2vw,2.4rem); font-weight:780; }
+.practice-heading p { font-size:1rem; line-height:1.55; }
+.practice-page > .practice-choices {
+  gap:10px; border:0; margin-block:20px 8px;
+}
+.practice-page > .practice-choices > .practice-choice {
+  min-height:76px; padding:12px clamp(10px,2.5vw,18px); gap:12px;
+  border:1px solid var(--border-strong); border-radius:12px;
+  background:var(--surface);
+}
+.practice-page > .practice-choices > .practice-choice:last-child { border-bottom:1px solid var(--border-strong); }
+.practice-page > .practice-choices > .practice-choice > span { font-weight:720; }
+.practice-page > .practice-choices > .practice-choice > svg:first-child { padding:8px; }
+.practice-page > .practice-choices > [data-testid=audience-learning] > svg:first-child {
+  background:var(--tint-ochre-bg); color:var(--tint-ochre-fg);
+}
+.practice-page > .practice-choices > .practice-choice .practice-arrow { color:var(--primary); }
+.trial-appearance > button, .trial-controls > details > summary {
+  border-color:var(--border-strong); background:var(--surface);
+}
+
+.trial-heading h1, .focused-trial .trial-heading h1 {
+  font-size:clamp(1.55rem,3vw,2.15rem); font-weight:780;
+}
+.trial-heading p { font-size:1rem; }
+.trial-intent-grid { gap:8px; border:0; }
+.trial-intent-grid > button, .focused-trial .trial-intent-grid > button {
+  border:1px solid var(--border-strong); border-radius:12px;
+  min-height:56px; padding:10px 12px; background:var(--surface);
+}
+.focused-trial .trial-intent-grid > button { min-height:64px; }
+.trial-intent-grid > button:last-child { border-bottom:1px solid var(--border-strong); }
+.trial-intent-grid button[aria-pressed=true] {
+  border-color:var(--primary); background:var(--primary-soft);
+}
+.trial-intent-grid svg { border-radius:9px; }
+.trial-shell .trial-opening, .trial-shell .trial-step, .trial-shell .trial-review-details {
+  border-radius:14px;
+}
+.trial-step > header { padding-bottom:12px; }
+.trial-step h1, .trial-step h2 { font-size:clamp(1.25rem,2.6vw,1.65rem); font-weight:760; }
+.trial-step-number {
+  display:grid; place-items:center; border-radius:6px; min-inline-size:24px; padding-inline:3px;
+  background:var(--surface-subtle); color:var(--ink);
+}
+.trial-progress button { border-radius:7px 7px 0 0; }
+.trial-progress button[aria-current=step] .trial-step-number {
+  color:var(--primary-ink); background:var(--primary);
+}
+.trial-shell .trial-primary { min-height:48px; border-radius:10px; }
+.trial-shell .trial-clear { border-color:var(--danger); color:var(--danger); }
+.trial-shell .trial-privacy button { border-color:var(--border-strong); }
+.trial-shell .trial-review-details {
+  border-color:var(--border-strong); background:var(--surface);
+}
+.focused-trial .trial-review-details:not([open]) { padding-inline:10px; }
+.trial-review-details > summary { padding-block:4px; font-weight:680; }
+
+@media (min-width:850px) {
+  .trial-progress button { border-radius:0 8px 8px 0; }
+}
+@media (max-width:390px) {
+  .practice-page > .practice-choices > .practice-choice { gap:9px; padding:10px; }
+  .trial-intent-grid > button, .focused-trial .trial-intent-grid > button { padding:8px 10px; }
+}
+@media (hover:hover) {
+  .practice-page > .practice-choices > .practice-choice:hover,
+  .trial-intent-grid > button:hover,
+  .focused-trial .trial-intent-grid > button:hover {
+    border-color:var(--primary); background:var(--primary-soft);
+  }
+  .trial-shell .trial-clear:hover { background:var(--danger-soft); }
+}
