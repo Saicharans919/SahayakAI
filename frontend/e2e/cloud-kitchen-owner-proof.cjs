@@ -10,7 +10,7 @@ const OPTION_FOLLOWUP = "I cannot rent a kitchen or borrow money. Can I first as
 const TASK_FOLLOWUP = "నేను అప్పు తీసుకోను. ముందుగా ఐదుగురిని భోజనం గురించి అడుగుతాను. డబ్బు ఖర్చు చేయను.";
 const RESUMED_FOLLOWUP = "I asked five people, two liked the idea but nobody has ordered. Keep my Rs 2000 limit and do not borrow. What should I do next?";
 
-async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, mockNoticeId, captureStage=async()=>{}, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
+async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, mockNoticeId, captureStage=async()=>{}, manualCash=false, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
   assert(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/u.test(origin), "Only disposable loopback");
   assert.equal(typeof openOwner, "function");
   assert.equal(typeof readCounts, "function");
@@ -111,24 +111,63 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   let caseId=prior.case_ref.case_id, path="/v1/cofounder/planner/cases/"+caseId;
   const initialCaseId=caseId;
   const readDetail=async()=>{const r=await page.request.get(origin+path,{headers:{"X-Sahayak-Audience":"adult"}});assert.equal(r.status(),200);return r.json()};
-  const budgetValue=detail=>{const f=detail.founder_statements.find(x=>x.field==="available_capital"&&x.status==="current"&&x.provenance==="founder_confirmed_edit"&&!x.is_unknown);return f?.paise_value;};
+  const fact= (detail,field)=>detail.founder_statements.find(x=>x.field===field&&x.status==="current"&&x.provenance==="founder_confirmed_edit"&&!x.is_unknown);
+  const budgetValue=detail=>fact(detail,"available_capital")?.paise_value;
+  const cashFields=new Set(["available_capital","cash_pool","household_reserve"]);
+  const assertBudget=detail=>{
+    if(!manualCash){assert.equal(budgetValue(detail),200000);return;}
+    assert.equal(fact(detail,"available_capital")?.paise_value,500000);
+    assert.equal(fact(detail,"household_reserve")?.paise_value,300000);
+    assert.equal(fact(detail,"cash_pool")?.value,"includes_household");
+    const calculations=detail.checked_calculations.filter(x=>x.engine_source==="blueprint_cash");
+    assert.equal(calculations.length,1);
+    assert.equal(calculations[0].available_business_cash_paise,200000);
+    assert(calculations[0].missing_facts.includes("remaining_commitments"),"Upper bound only, not available-to-spend consent");
+  };
   let current=await readDetail();
-  const capProposal=current.proposed_fact_extractions.find(x=>x.field==="available_capital"&&x.status==="unconfirmed_model_suggestion"&&x.paise_value===200000);
-  assert(capProposal,"Fixture must propose the founder-authored business budget, not silently confirm it");
   assert.equal(budgetValue(current),undefined);
-  await q("planner-proposal-details").click();
-  if(await q("planner-proposal-select").count())await q("planner-proposal-select").selectOption(capProposal.draft_id);
-  await expect(q("planner-proposal-current")).toBeVisible();
-  const checked=await http(path+"/edit",()=>q("planner-proposal-confirm").click());
-  assert.deepEqual(checked.request.confirm_draft_ids,[capProposal.draft_id]);
+  let checked;
+  if(manualCash){
+    const pendingIds=current.proposed_fact_extractions.filter(p=>p.status==="unconfirmed_model_suggestion"&&cashFields.has(p.field)).map(p=>p.draft_id);
+    await q("planner-owner-cash-details").click();
+    await expect(q("planner-owner-cash-pool")).toBeVisible();
+    await q("planner-owner-cash-pool").selectOption("includes_household");
+    await q("planner-owner-cash-total").fill("5000");
+    await q("planner-owner-cash-reserve").fill("3000");
+    await expect(q("planner-owner-cash-preview")).toBeVisible();
+    await expect(q("planner-owner-cash-preview")).toContainText(/2,?000(?:\.00)?/);
+    await expect(q("planner-owner-cash-apply")).toBeDisabled();
+    await q("planner-owner-cash-confirm").check();
+    await expect(q("planner-owner-cash-apply")).toBeEnabled();
+    checked=await http(path+"/edit",()=>q("planner-owner-cash-apply").click());
+    assert.deepEqual(checked.request,{
+      expected_revision:prior.case_ref.revision,expected_snapshot_id:prior.case_ref.snapshot_id,
+      expected_as_of:prior.case_ref.as_of,locale:prior.locale,
+      updates:[{field:"available_capital",action:"set",value:"Rs 5000.00",paise_value:500000},
+               {field:"cash_pool",action:"set",value:"includes_household",paise_value:null},
+               {field:"household_reserve",action:"set",value:"Rs 3000.00",paise_value:300000}],
+      reject_draft_ids:pendingIds,withdraw_chosen_plan:false,clear_dated_cash:false
+    });
+    await expect(q("planner-owner-cash-result")).toBeVisible();
+    await expect(q("planner-owner-cash-result")).toContainText(/2,?000(?:\.00)?/);
+    for(const id of pendingIds)assert.equal(checked.body.proposed_fact_extractions.find(p=>p.draft_id===id)?.status,"rejected");
+  }else{
+    const capProposal=current.proposed_fact_extractions.find(x=>x.field==="available_capital"&&x.status==="unconfirmed_model_suggestion"&&x.paise_value===200000);
+    assert(capProposal,"Fixture must propose founder-authored business budget");
+    await q("planner-proposal-details").click();
+    if(await q("planner-proposal-select").count())await q("planner-proposal-select").selectOption(capProposal.draft_id);
+    await expect(q("planner-proposal-current")).toBeVisible();
+    checked=await http(path+"/edit",()=>q("planner-proposal-confirm").click());
+    assert.deepEqual(checked.request.confirm_draft_ids,[capProposal.draft_id]);
+  }
   assert.equal(checked.body.case_ref.case_id,caseId);
   assert(checked.body.case_ref.revision>prior.case_ref.revision);
-  assert.equal(budgetValue(checked.body),200000);
+  assertBudget(checked.body);
   prior={...checked.body.latest_turn,case_ref:checked.body.case_ref};
   await expect(q("planner-roadmap-stale")).toBeVisible();
   await turn(()=>q("planner-review-task").click(),"review_task","en");
   assert.equal(prior.interaction.kind,"task");
-  current=await readDetail();assert.equal(budgetValue(current),200000);assert.equal(current.establishment_roadmap.stale,false);
+  current=await readDetail();assertBudget(current);assert.equal(current.establishment_roadmap.stale,false);
   async function save(expectedVenture, expectedRev) {
     await q("planner-save-details").click(); await expect(q("planner-save-label")).toBeVisible();
     await q("planner-save-label").fill(CASE_LABEL);
@@ -161,13 +200,13 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   assert.equal(detail.persisted_venture_id,venture);
   assert.notEqual(detail.case_ref.case_id,initialCaseId);assert.match(detail.case_ref.case_id,/^plan-resumed-/);
   assert(detail.case_ref.revision>saved.case_ref.revision);
-  assert.equal(detail.telemetry.length,0);assert.equal(budgetValue(detail),200000);
+  assert.equal(detail.telemetry.length,0);assertBudget(detail);
   caseId=detail.case_ref.case_id;path="/v1/cofounder/planner/cases/"+caseId;
   assert(detail.latest_turn);
   // Canonical resumption may mint a new planner revision; use the authoritative readback.
   prior={...detail.latest_turn,case_ref:detail.case_ref};
   await expect(q("planner-owner-resumed")).toBeVisible();
-  await screen(prior); await captureStage(page,"resumed-plan");
+  await screen(prior); if(manualCash){await expect(q("planner-owner-cash-result")).toBeVisible();await expect(q("planner-owner-cash-result")).toContainText(/2,?000(?:\.00)?/);} await captureStage(page,"resumed-plan");
   await turn(()=>submit(RESUMED_FOLLOWUP),"message","en",RESUMED_FOLLOWUP);
   assert.equal(prior.interaction.kind,"task");
   assert.equal(prior.interaction.task.title,"Ask what the two interested buyers would need");
@@ -176,6 +215,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await expect(q("planner-next-task")).toContainText("Ask what the two interested buyers would need");
   await expect(q("planner-reply")).toContainText("Check interest before spending.");
   assert.equal((await counts()).orders,0);
+  if(manualCash){assertBudget(await readDetail());proof.manualSharedCashReview=true;proof.upperBoundPaise=200000;proof.commitmentsUnresolved=true;}
   const updated=await save(venture,1); assert.notEqual(updated.submittedOperationId,saved.submittedOperationId);
   await counts(2); proof.ownerPlanVersions=2;
   await q("planner-open-saved").click();
