@@ -2177,6 +2177,13 @@ const realApiClient = {
       token, signal, 15_000,
       headers => { if (!/\bno-store\b/iu.test(headers.get("cache-control") || "")) throw new ApiError("Private response not confirmed", 409); },
     ),
+  getVentureLinkedOrderDetail: (ventureId: string, orderId: string, token: string, signal?: AbortSignal) =>
+    requestJson<components["schemas"]["VentureLinkedOrderDetail"]>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/order-workspace/${encodeURIComponent(orderId)}`,
+      { headers: { "X-Sahayak-Audience": "adult" }, cache: "no-store", redirect: "error" },
+      token, signal, 15_000,
+      headers => { if (!/\bno-store\b/iu.test(headers.get("cache-control") || "")) throw new ApiError("Private response not confirmed", 409); },
+    ),
   linkExistingVentureOrder: (ventureId: string, body: components["schemas"]["VentureOrderLinkRequest"], token: string, signal?: AbortSignal) =>
     requestJson<components["schemas"]["VentureOrderLinkResponse"]>(
       `/v1/venture-cases/${encodeURIComponent(ventureId)}/order-links`,

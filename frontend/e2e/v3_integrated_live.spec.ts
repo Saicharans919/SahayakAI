@@ -482,6 +482,16 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     await q("venture-order-link-confirm").check();await q("venture-order-link-submit").click();
     await expect(q("venture-order-link-status")).toContainText("Order link recorded.");
     await expect(q("venture-linked-order-"+orderId)).toBeVisible();
+    await q("venture-linked-order-check-"+orderId).click();
+    await expect(q("venture-order-received")).toContainText("₹0.00");
+    await expect(q("venture-order-owed-unestablished")).toBeVisible();
+    await q("venture-order-material-line-0").click();
+    await expect(q("material-linked-line-readback")).toContainText("Test lunch box");
+    await expect(q("material-order-day")).toHaveCount(0);
+    await expect(q("material-order-line")).toHaveCount(0);
+    await q("venture-operating-return").click();
+    await expect(q("venture-case-selected")).toContainText("Test lunch plan");
+    await q("venture-order-links-open").click();
     await q("venture-linked-order-"+orderId).click();
     await expect(q("venture-operating-origin")).toContainText("Test lunch plan");
     await expect(q("order-ledger-order-id")).toHaveValue(orderId);
@@ -491,6 +501,10 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     await expect(q("ledger-cash")).toContainText("₹50");
     await q("venture-operating-return").click();
     await expect(q("venture-case-selected")).toContainText("Test lunch plan");
+    await q("venture-order-links-open").click();
+    await q("venture-linked-order-check-"+orderId).click();
+    await expect(q("venture-order-received")).toContainText("₹50.00");
+    await expect(q("venture-order-owed-unestablished")).toBeVisible();
     await q("venture-workspace-edit").click();await q("venture-workspace-edit-field").selectOption("sell_place");
     await q("venture-workspace-edit-value").fill("Test new office counter");await q("venture-workspace-edit-review").click();
     await expect(q("venture-workspace-edit-submit")).toBeDisabled();
@@ -520,6 +534,7 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
       expect(reg.status()).toBe(201);
       const h={"X-Sahayak-Audience":"adult","X-CSRF-Token":(await reg.json()).csrf_token,"Origin":origin};
       expect((await other.get(path+"/order-workspace",{headers:h})).status()).toBe(404);
+      expect((await other.get(path+"/order-workspace/"+orderId,{headers:h})).status()).toBe(404);
       expect((await other.post(path+"/order-links",{headers:h,data:{order_id:orderId,expected_case_revision:2,expected_order_version:orderBody.record_version,founder_confirmed:true}})).status()).toBe(404);
     }finally{await other.dispose();}
   });

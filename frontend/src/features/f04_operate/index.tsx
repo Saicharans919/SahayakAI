@@ -1,4 +1,5 @@
 import { MaterialLineCheck } from "./MaterialLineCheck";
+import type { LinkedMaterialTarget } from "./material-line-review";
 import {nextFounderActionDay} from "../../api/client";
 import {RecordedDailyActions} from "./RecordedDailyActions";
 import {debtCopy,PrivateReceiptCheck} from "./private-receipt-check";
@@ -47,6 +48,7 @@ interface F04OperateProps {
   privateRepeatCustomerReviewSlot?: boolean;
   authTestRecords?: boolean;
   stockOnly?: boolean;
+  initialLinkedMaterial?: LinkedMaterialTarget;
   authToken: string | null;
   founderName?: string;
   domainPack: DomainPackConfig;
@@ -275,7 +277,7 @@ type StockDraft = {
   result: { gap: number } | { issue: "missing" | "invalid" | "check" } | null;
 };
 
-function StockCheck({ token, practice, language, orders, currentOrders }: { token: string | null; practice: boolean; language: Language; orders:readonly OrderResponse[]|null;currentOrders:()=>boolean }) {
+function StockCheck({ token, practice, language, orders, currentOrders, initialLinkedMaterial }: { token: string | null; practice: boolean; language: Language; orders:readonly OrderResponse[]|null;currentOrders:()=>boolean;initialLinkedMaterial?:LinkedMaterialTarget }) {
   const text = (key: keyof typeof stockCopy) => pickLocalized(language, stockCopy[key]);
   const [inventoryRevision,setInventoryRevision]=useState(0);
   const lease = useMemo(() => ({}), [token, practice, language,inventoryRevision]);
@@ -332,6 +334,15 @@ function StockCheck({ token, practice, language, orders, currentOrders }: { toke
     change({ result: { gap: Math.max(needed - usable, 0) } });
   }
 
+  if(initialLinkedMaterial){
+    const directAllowed=import.meta.env.VITE_RENDER_AUTH_TEST!=="true"&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true";
+    return <div data-testid="linked-material-route" className="space-y-3 text-sm">
+      {directAllowed&&!practice&&token&&orders&&currentRead?.data?<MaterialLineCheck token={token}
+        language={language==="te"||language==="hi"?language:"en"} materials={materialRows} orders={orders}
+        initialLinkedMaterial={initialLinkedMaterial} current={()=>live.current===lease&&currentOrders()}/>:
+        <p role="status">{pickLocalized(language,{en:"Checking the current linked order line and your recorded materials. If either cannot be verified, return to the saved plan and refresh.",te:"కలిపిన ఆర్డర్ వస్తువు, మీ ఖాతా సరుకు లెక్క చూస్తున్నాం. నిర్ధారణ కాకపోతే సేవ్ చేసిన ప్లాన్‌కు తిరిగి వెళ్లి మళ్లీ చూడండి.",hi:"जुड़े ऑर्डर की चीज़ और दर्ज सामान जाँच रहे हैं। पुष्टि न हो तो सेव किए प्लान में लौटकर फिर देखें।"})}</p>}
+    </div>;
+  }
   const fieldStyle = "min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base text-ink";
   return <div className="space-y-3 text-sm">
     <p>{text(practice ? "practice" : "countedNote")}</p>
@@ -539,7 +550,7 @@ function OperatingSession({
   hideAmounts = false,
   privateCustomerOfferSlot = false,
   privateRepeatCustomerReviewSlot = false,
-  authTestRecords=false, stockOnly=false,
+  authTestRecords=false, stockOnly=false, initialLinkedMaterial,
   authToken,
   founderName = "",
   domainPack,
@@ -869,7 +880,7 @@ function OperatingSession({
         {stockMasked
           ? <p data-testid="f04-stock-masked" role="status">{pickLocalized(language, stockCopy.masked)}</p>
           : practice || ownerToken && !session.practiceMode
-            ? <StockCheck token={ownerToken} practice={practice} language={language} orders={orderRead.status==="ready"&&orderRead.data.authority===orderAuthority?orderRead.data.rows:null} currentOrders={()=>mounted.current && orderRead.status==="ready" && currentOrderAuthority.current===orderAuthority && orderRequest.current===orderRead.data.revision} />
+            ? <StockCheck token={ownerToken} practice={practice} language={language} initialLinkedMaterial={initialLinkedMaterial} orders={orderRead.status==="ready"&&orderRead.data.authority===orderAuthority?orderRead.data.rows:null} currentOrders={()=>mounted.current && orderRead.status==="ready" && currentOrderAuthority.current===orderAuthority && orderRequest.current===orderRead.data.revision} />
             : <p role="status">{pickLocalized(language, stockCopy.unavailable)}</p>}
       </section>
 

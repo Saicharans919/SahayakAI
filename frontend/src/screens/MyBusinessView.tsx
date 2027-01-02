@@ -181,6 +181,8 @@ export function MyBusinessView({
     !hideAmounts&&!session.hideAmounts&&!practiceMode&&!session.practiceMode&&!session.hydrating&&
     session.phase==="authenticated"&&session.authToken===authToken ? operatingReturn : null;
   useLayoutEffect(()=>{if(operatingReturn&&!operatingScope)setOperatingReturn(null)},[operatingReturn,operatingScope]);
+  const linkedMaterialTarget=useMemo(()=>operatingScope?.target==="stock"&&operatingScope.linkedOrder?.materialLine?
+    {...operatingScope.linkedOrder.materialLine,ventureId:operatingScope.id,caseRevision:operatingScope.revision}:undefined,[operatingScope]);
   const operatingWords=({
     en:{scope:"Opened from your saved plan. This task uses account-wide records. Opening a linked order starts on that order; changing the order does not reassign anything. Stock, cash, price and eligibility are not automatically assigned to this plan.",origin:"Opened from",revision:"Plan version at opening",linked:"Opened linked order",back:"Return to your saved business plan"},
     te:{scope:"సేవ్ చేసిన ప్లాన్ నుంచి తెరిచారు. ఈ పని ఖాతా మొత్తానికి సంబంధించినది. కలిపిన ఆర్డర్ తెరిస్తే అదే ఆర్డర్‌తో మొదలవుతుంది; వేరే ఆర్డర్ ఎంచుకుంటే ప్లాన్ సంబంధం మారదు. సరుకు, డబ్బు, ధర లేదా అర్హత ఈ ప్లాన్‌కు ఆటోమేటిక్‌గా కలపము.",origin:"తెరిచిన ప్లాన్",revision:"తెరిచినప్పుడు ప్లాన్ వెర్షన్",linked:"తెరిచిన ఆర్డర్",back:"సేవ్ చేసిన వ్యాపార ప్లాన్‌కు తిరిగి వెళ్లండి"},
@@ -312,7 +314,7 @@ export function MyBusinessView({
       {!focused&&<h2 className="daybook-section-heading">{selectedTitle}</h2>}
       {activeTab!=="plan"&&operatingScope&&<div className="rounded-xl border border-borderStrong bg-surfaceRaised p-3 space-y-2" data-testid="venture-operating-scope">
         <p data-testid="venture-operating-origin"><strong>{operatingWords.origin}: {operatingScope.label}</strong> · {operatingWords.revision} {operatingScope.revision}</p>
-        {operatingScope.linkedOrder&&activeTab==="ledger"&&operatingScope.target==="orders"&&<p>{operatingWords.linked}: {operatingScope.linkedOrder.label}</p>}
+        {operatingScope.linkedOrder&&activeTab==="ledger"&&(operatingScope.target==="orders"||operatingScope.target==="stock")&&<p>{operatingWords.linked}: {operatingScope.linkedOrder.label}</p>}
         <p role="note">{operatingWords.scope}</p>
         <button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold text-primary" data-testid="venture-operating-return" onClick={()=>{setVentureCasesOpen(true);selectTab("plan")}}>{operatingWords.back}</button>
       </div>}
@@ -510,6 +512,7 @@ export function MyBusinessView({
             privateRepeatCustomerReviewSlot
             authTestRecords={focused}
             stockOnly={operatingScope?.target==="stock"||focused&&testTask==="stock"&&!otherChecks}
+            initialLinkedMaterial={linkedMaterialTarget}
             t={t}
             language={language}
             silentMode={silentMode}

@@ -21280,6 +21280,88 @@
         "title": "VentureIssueRequest",
         "type": "object"
       },
+      "VentureLinkedMaterialLine": {
+        "description": "Admitted recorded output line; never a stock reservation or recipe.",
+        "properties": {
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "line_index": {
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_index",
+          "item",
+          "unit",
+          "quantity"
+        ],
+        "title": "VentureLinkedMaterialLine",
+        "type": "object"
+      },
+      "VentureLinkedOrderDetail": {
+        "description": "One owner-scoped linked order and its actual append-only ledger projection.",
+        "properties": {
+          "case_revision": {
+            "title": "Case Revision",
+            "type": "integer"
+          },
+          "ledger_basis": {
+            "enum": [
+              "event_ledger",
+              "legacy_payment_fields_held",
+              "projection_held"
+            ],
+            "title": "Ledger Basis",
+            "type": "string"
+          },
+          "material_lines": {
+            "items": {
+              "$ref": "#/components/schemas/VentureLinkedMaterialLine"
+            },
+            "title": "Material Lines",
+            "type": "array"
+          },
+          "order": {
+            "$ref": "#/components/schemas/VentureOrderChoice"
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderLedgerProjectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "case_revision",
+          "order",
+          "ledger_basis",
+          "projection",
+          "material_lines"
+        ],
+        "title": "VentureLinkedOrderDetail",
+        "type": "object"
+      },
       "VentureObserved": {
         "additionalProperties": false,
         "properties": {
@@ -30123,6 +30205,65 @@
           }
         ],
         "summary": "Get Venture Order Workspace",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/order-workspace/{order_id}": {
+      "get": {
+        "description": "Read a real linked order and events in one SQL snapshot; never mutate records.",
+        "operationId": "get_venture_linked_order_detail_v1_venture_cases__venture_id__order_workspace__order_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureLinkedOrderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Venture Linked Order Detail",
         "tags": [
           "venture-cases"
         ]
