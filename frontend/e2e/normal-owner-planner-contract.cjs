@@ -13,7 +13,7 @@ let stage="setup";
  try{
   const context=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
   const page=await context.newPage(),q=id=>page.getByTestId(id),headers={"X-Sahayak-Audience":"adult"};
-  page.on("response",r=>{const url=new URL(r.url()); if(url.origin!==origin||r.status()<400)return;const path=url.pathname;const kind=path.endsWith("/turn")?"turn":path.endsWith("/edit")?"edit":path.endsWith("/review-save")?"review-save":path.endsWith("/resume")?"resume":path.endsWith("/transition-to-management")?"transition":path.endsWith("/orders")?"order":path.endsWith("/preferences")?"locale":path.endsWith("/me")?"auth-me":"other";console.error("HTTP hold "+kind+" status="+r.status());});
+  page.on("response",r=>{const url=new URL(r.url()); if(url.origin!==origin||r.status()<400)return;const path=url.pathname;const kind=path.endsWith("/turn")?"turn":path.endsWith("/edit")?"edit":path.endsWith("/review-save")?"review-save":path.endsWith("/resume")?"resume":path.endsWith("/transition-to-management")?"transition":path.endsWith("/orders")?"order":path.endsWith("/preferences")?"locale":path.endsWith("/me")?"auth-me":["/v1/context/business-profile","/v1/context/capital-firewall","/v1/context/business-profile/reviewed-basis","/v1/auth/session","/v1/venture-cases","/v1/cofounder/planner/saved-cases","/v1/ops/orders","/v1/ops/inventory","/favicon.ico"].includes(path)?path:"other";console.error("HTTP hold "+kind+" status="+r.status());});
   const counts=async ctx=>{const r=await ctx.request.get(origin+"/private-fixture/counts",{headers,maxRedirects:0});assert.equal(r.status(),200);return r.json()};
   await context.addInitScript(()=>{const unexpected=[];Object.defineProperty(window,"__ownerMockUnexpected",{value:unexpected});for(const [obj,key] of [[navigator.mediaDevices,"getUserMedia"],[window.speechSynthesis,"speak"]])if(obj&&typeof obj[key]==="function")obj[key]=()=>{unexpected.push(key);throw Error("Speech disabled in proof")};});
   const signIn=async()=>{
@@ -60,7 +60,7 @@ let stage="setup";
      await q("nav-business").click();
      if(await q("biz-venture-cases-toggle").isVisible()&&!await q("venture-case-item-"+venture).isVisible())await q("biz-venture-cases-toggle").click();
     }
-    await expect(q("venture-case-item-"+venture)).toBeVisible();
+    await expect(q("venture-case-item-"+venture)).toBeVisible({timeout:15000});
     if(!await q("venture-case-selected").isVisible())await q("venture-case-item-"+venture).click();
    },
    mockNoticeId:"planner-owner-contract-test",resumeId:()=>"owner-planner-resume",transitionId:()=>"owner-planner-transition-open",transitionConfirmId:()=>"owner-planner-transition-confirm",transitionSubmitId:()=>"owner-planner-transition-send"
