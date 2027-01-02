@@ -252,13 +252,26 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
         await wait(()=>!fatal&&saved===rev);
         await expect(q("planner-save-result")).toBeVisible();
       }
-      async function business(){
+      async function business(afterOpen=false){
+        const exactItem=q("venture-case-item-"+savedVenture),toggle=q("biz-venture-cases-toggle");
+        if(afterOpen){
+          // Open-saved already mounts and selects the canonical business. Do
+          // not click the nav or toggle while its lazy owner list hydrates.
+          await expect(q("venture-case-selected")).toContainText("Markapur home lunch kitchen",{timeout:15000});
+          await expect(exactItem).toBeVisible({timeout:15000});
+          return;
+        }
         await expect(q("nav-business")).toBeVisible();
-        if(!await q("venture-case-item-"+savedVenture).isVisible())await q("nav-business").click();
-        await expect(q("venture-case-item-"+savedVenture).or(q("biz-venture-cases-toggle")).first()).toBeVisible();
-        if(!await q("venture-case-item-"+savedVenture).isVisible())await q("biz-venture-cases-toggle").click();
-        await expect(q("venture-case-item-"+savedVenture)).toBeVisible();
-        if(!await q("venture-case-selected").isVisible())await q("venture-case-item-"+savedVenture).click();
+        if(!await exactItem.isVisible()){
+          await q("nav-business").click();
+          await expect(exactItem.or(toggle).first()).toBeVisible({timeout:15000});
+          if(!await exactItem.isVisible()){
+            await expect(toggle).toBeVisible();
+            if((await toggle.getAttribute("aria-expanded"))!=="true")await toggle.click();
+          }
+        }
+        await expect(exactItem).toBeVisible({timeout:15000});
+        if(!await q("venture-case-selected").isVisible())await exactItem.click();
         await expect(q("venture-case-selected")).toContainText("Markapur home lunch kitchen");
       }
       await ownerMount();
@@ -279,7 +292,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
       await expect(q("planner-roadmap-stale")).toBeVisible();
       await modelAction(()=>q("planner-review-task").click());
       await savePlan(1);
-      await q("planner-open-saved").click();await business();
+      await q("planner-open-saved").click();await business(true);
       // A real logout/relogin will be driven through reviewed DOM below.
       await q("header-settings-btn").click();await expect(q("preferences-screen")).toBeVisible();await q("privacy-logout-purge").click();
       await wait(()=>reloginNeeded&&!fatal);reloginNeeded=false;lastActionSerial=0;await signIn();await business();
@@ -289,7 +302,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
       await modelAction(()=>submit("I asked five people, two liked the idea but nobody has ordered. Keep my Rs 2000 limit and do not borrow. What should I do next?"));
       await expect(q("planner-next-task")).toContainText("Ask what the two interested buyers would need");
       await savePlan(2);
-      await q("planner-open-saved").click();await business();
+      await q("planner-open-saved").click();await business(true);
       await q("owner-planner-transition-open").click();await q("owner-planner-transition-confirm").check();await q("owner-planner-transition-send").click();
       await wait(()=>management!==null&&!fatal);
     }
