@@ -73,6 +73,16 @@ def git_identity(expected):
     return set(run("ls-files","--cached").splitlines())
 
 
+def require_blueprint_cash(detail):
+    calculations=detail.get("checked_calculations",[])
+    require(isinstance(calculations,list),"cash_readback_missing")
+    blueprint=[c for c in calculations if isinstance(c,dict) and c.get("engine_source")=="blueprint_cash"]
+    require(bool(blueprint),"cash_readback_missing")
+    for calc in blueprint:
+        amount=calc.get("available_business_cash_paise")
+        require(type(amount) is int and amount==200000,"cash_ceiling")
+
+
 class ClosedIngress:
     """Only script-controlled requests; never mount this object as a network server."""
     def __init__(self, app):
@@ -234,99 +244,115 @@ async def run_private(runner, db, owned_settings, report):
                     await counts()
                     return t,d
 
-                await login()
-                confirm("GRANT SYNTHETIC PLANNER EGRESS")
-                await call("POST","/v1/consents",{"purpose":"founder_planner_egress","policy_version":"2025-11-13","action":"grant"},201)
-                await turn("en",{"kind":"start","text":OPENING})
-                d=await detail(); interaction=d["latest_turn"]["interaction"]
-                action={"kind":"answer","question_id":interaction["id"],"text":ANSWER} if interaction["kind"]=="question" else {"kind":"message","text":ANSWER}
-                await turn("en",action)
-                t,_=await turn("en",{"kind":"message","text":OPTIONS})
-                require(t["interaction"]["kind"]=="options","no_options")
-                options=t["interaction"]["options"]
-                require(1<=len(options)<=8,"option_count")
-                for index,o in enumerate(options,1): print(index,safe_text(o["title"]),flush=True)
-                picked=input("Choose reviewed no-rent, no-loan option number, or STOP: ")
-                require(picked.isascii() and picked.isdecimal() and 1<=int(picked)<=len(options),"operator_choice")
-                option=options[int(picked)-1]
-                require(TOKEN.fullmatch(option["id"]),"hypothesis_id")
-                t,_=await turn("en",{"kind":"consider","hypothesis_id":option["id"]})
-                require(t["interaction"]["kind"]=="task","no_task")
-                t,_=await turn("te",{"kind":"message","text":TASK})
-                require(t["interaction"]["kind"]=="task","no_task")
-                # Original user explicitly gives combined household/business cash.
-                # Record only these reviewed facts. Uncertain commitments remain incomplete.
-                print("Confirm fictional ₹5,000 total (includes household), ₹3,000 reserve, no loan; business ceiling at most ₹2,000.",flush=True)
-                confirm("CONFIRM FICTIONAL FOOD BUSINESS AND BUDGET")
-                edit=await call("POST",BASE+"/cases/"+ref["case_id"]+"/edit",{
-                    **cas(),"locale":"te","withdraw_chosen_plan":False,"clear_dated_cash":False,
-                    "confirm_financing_requested":False,"confirm_business_category":"food","confirm_entry_mode":"challenge_idea","updates":[
-                       {"field":"available_capital","action":"set","value":"5000","paise_value":500000},
-                       {"field":"cash_pool","action":"set","value":"includes_household"},
-                       {"field":"household_reserve","action":"set","value":"3000","paise_value":300000}]})
-                require(edit["case_ref"]["case_id"]==ref["case_id"] and edit["case_ref"]["revision"]>ref["revision"],"edit_cas")
-                ref=edit["case_ref"]
-                def budget_readback(d):
-                    facts={f["field"]:f for f in d["founder_statements"] if f["status"]=="current" and f["provenance"]=="founder_confirmed_edit"}
-                    require(facts["available_capital"]["paise_value"]==500000 and facts["household_reserve"]["paise_value"]==300000
-                            and facts["cash_pool"]["value"]=="includes_household","confirmed_budget")
-                    for calc in d.get("checked_calculations",[]):
-                        amount=calc.get("available_business_cash_paise")
-                        if amount is not None: require(0<=amount<=200000,"cash_ceiling")
-                    report["confirmed_budget"]={"shared_cash_paise":500000,"protected_reserve_paise":300000,"business_upper_limit_paise":200000}
-                budget_readback(edit)
-                blocked=edit["latest_turn"]["interaction"]
-                require(blocked["kind"]=="task" and TOKEN.fullmatch(blocked["task"]["id"]),"review_task_id")
-                t,d=await turn("en",{"kind":"review_task","task_id":blocked["task"]["id"]})
-                budget_readback(d)
-                require(t["interaction"]["kind"]=="task" and t["interaction"]["task"]["status"]=="ready_to_review"
-                        and d["establishment_roadmap"]["stale"] is False,"reviewed_roadmap")
-                # Save only a founder-reviewed provisional plan, never finance.
-                async def save(existing=None):
-                    body={**cas(),"founder_confirmed":True,"plan_label":PLAN,"operation_id":uuid4().hex}
-                    if existing: body.update(link_existing_venture_id=existing,expected_venture_case_revision=1)
-                    confirm("SAVE REVIEWED FICTIONAL PLAN")
-                    saved=await call("POST",BASE+"/cases/"+ref["case_id"]+"/review-save",body)
-                    require(saved["saved"] is True and saved["venture_case_revision"]==(2 if existing else 1)
-                            and saved["downstream_handoff"]["committed_money_or_order"] is False
-                            and saved["downstream_handoff"]["requires_separate_approval"] is True
-                            and UUID.fullmatch(saved["venture_id"]) and (not existing or saved["venture_id"]==existing), "saved_plan")
-                    await counts()
-                    return saved
-                saved=await save()
-                venture=saved["venture_id"]; old_ref=saved["case_ref"]
-                report["saved_revision_1"]=True
-                # Wipe session-local planner memory and relogin as same synthetic owner.
-                await call("POST","/v1/auth/logout")
-                require(not client.cookies.get("sahayak_session"),"logout_cookie")
-                planner_session_store.clear()
-                await login()
-                listed=await call("GET",BASE+"/saved-cases")
-                require(len(listed["cases"])==1 and listed["cases"][0]["venture_id"]==venture,"saved_list")
-                resumed=await call("POST",BASE+"/ventures/"+venture+"/resume",{"locale":"en","expected_venture_case_revision":1})
-                rd=resumed["case_detail"]
-                require(resumed["venture_id"]==venture and resumed["venture_case_revision"]==1
-                        and rd["persisted_venture_id"]==venture and rd["case_ref"]["case_id"]!=old_ref["case_id"]
-                        and rd["case_ref"]["revision"]>old_ref["revision"] and rd["telemetry"]==[]
-                        and resumed["financial_records_created"]==0,"resumed_case")
-                ref=rd["case_ref"];budget_readback(rd);report["same_durable_venture_after_relogin"]=True
-                t,d=await turn("en",{"kind":"message","text":RESUMED})
-                budget_readback(d)
-                require(t["interaction"]["kind"]=="task" and t["interaction"]["task"]["status"]=="ready_to_review","resumed_task")
-                await save(venture);report["saved_revision_2"]=True
-                confirm("CONFIRM FICTIONAL MANAGEMENT TRANSITION")
-                tr=await call("POST",BASE+"/ventures/"+venture+"/transition-to-management",{
-                    "expected_venture_case_revision":2,"founder_confirmed":True,"operation_id":uuid4().hex,"locale":"en"})
-                require(tr["venture_id"]==venture and tr["venture_case_revision"]==2 and tr["saved_plan_revision"]==2
-                        and tr["transitioned"] is True and tr["financial_records_created"]==0
-                        and tr["committed_money_or_order"] is False,"management_transition")
-                report["management_transition"]=True
-                c=await counts();require(c["venture_cases"]==1 and c["venture_case_revisions"]==2,"one_durable_venture")
-                withdrawn=await call("POST","/v1/consents",{"purpose":"founder_planner_egress","policy_version":"2025-11-13","action":"withdraw"},201)
-                require(withdrawn.get("status")=="withdrawn","consent_withdrawn")
-                await call("POST","/v1/auth/logout")
-                require(not client.cookies.get("sahayak_session"),"logout_cookie")
-                report["consent_withdrawn"]=True;report["session_closed"]=True;report["proof_complete"]=True
+                async def close_session():
+                    # Revocation/logout use only the private in-process client;
+                    # neither action contacts a provider. Never hide a HOLD.
+                    if not client.cookies.get("sahayak_session"):
+                        return
+                    try:
+                        withdrawn=await call("POST","/v1/consents",{
+                            "purpose":"founder_planner_egress","policy_version":"2025-11-13","action":"withdraw"},201)
+                        report["consent_withdrawn"]=withdrawn.get("status")=="withdrawn"
+                    except Exception:
+                        report["consent_withdrawn"]=False
+                    try:
+                        await call("POST","/v1/auth/logout")
+                        report["session_closed"]=not client.cookies.get("sahayak_session")
+                    except Exception:
+                        report["session_closed"]=False
+
+                try:
+                    await login()
+                    confirm("GRANT SYNTHETIC PLANNER EGRESS")
+                    await call("POST","/v1/consents",{"purpose":"founder_planner_egress","policy_version":"2025-11-13","action":"grant"},201)
+                    await turn("en",{"kind":"start","text":OPENING})
+                    d=await detail(); interaction=d["latest_turn"]["interaction"]
+                    action={"kind":"answer","question_id":interaction["id"],"text":ANSWER} if interaction["kind"]=="question" else {"kind":"message","text":ANSWER}
+                    await turn("en",action)
+                    t,_=await turn("en",{"kind":"message","text":OPTIONS})
+                    require(t["interaction"]["kind"]=="options","no_options")
+                    options=t["interaction"]["options"]
+                    require(1<=len(options)<=8,"option_count")
+                    for index,o in enumerate(options,1): print(index,safe_text(o["title"]),flush=True)
+                    picked=input("Choose reviewed no-rent, no-loan option number, or STOP: ")
+                    require(picked.isascii() and picked.isdecimal() and 1<=int(picked)<=len(options),"operator_choice")
+                    option=options[int(picked)-1]
+                    require(TOKEN.fullmatch(option["id"]),"hypothesis_id")
+                    t,_=await turn("en",{"kind":"consider","hypothesis_id":option["id"]})
+                    require(t["interaction"]["kind"]=="task","no_task")
+                    t,_=await turn("te",{"kind":"message","text":TASK})
+                    require(t["interaction"]["kind"]=="task","no_task")
+                    # Original user explicitly gives combined household/business cash.
+                    # Record only these reviewed facts. Uncertain commitments remain incomplete.
+                    print("Confirm fictional ₹5,000 total (includes household), ₹3,000 reserve, no loan; business ceiling at most ₹2,000.",flush=True)
+                    confirm("CONFIRM FICTIONAL FOOD BUSINESS AND BUDGET")
+                    edit=await call("POST",BASE+"/cases/"+ref["case_id"]+"/edit",{
+                        **cas(),"locale":"te","withdraw_chosen_plan":False,"clear_dated_cash":False,
+                        "confirm_financing_requested":False,"confirm_business_category":"food","confirm_entry_mode":"challenge_idea","updates":[
+                           {"field":"available_capital","action":"set","value":"5000","paise_value":500000},
+                           {"field":"cash_pool","action":"set","value":"includes_household"},
+                           {"field":"household_reserve","action":"set","value":"3000","paise_value":300000}]})
+                    require(edit["case_ref"]["case_id"]==ref["case_id"] and edit["case_ref"]["revision"]>ref["revision"],"edit_cas")
+                    ref=edit["case_ref"]
+                    def budget_readback(d):
+                        facts={f["field"]:f for f in d["founder_statements"] if f["status"]=="current" and f["provenance"]=="founder_confirmed_edit"}
+                        require(facts["available_capital"]["paise_value"]==500000 and facts["household_reserve"]["paise_value"]==300000
+                                and facts["cash_pool"]["value"]=="includes_household","confirmed_budget")
+                        require_blueprint_cash(d)
+                        report["confirmed_budget"]={"shared_cash_paise":500000,"protected_reserve_paise":300000,"business_upper_limit_paise":200000}
+                    budget_readback(edit)
+                    blocked=edit["latest_turn"]["interaction"]
+                    require(blocked["kind"]=="task" and TOKEN.fullmatch(blocked["task"]["id"]),"review_task_id")
+                    t,d=await turn("en",{"kind":"review_task","task_id":blocked["task"]["id"]})
+                    budget_readback(d)
+                    require(t["interaction"]["kind"]=="task" and t["interaction"]["task"]["status"]=="ready_to_review"
+                            and d["establishment_roadmap"]["stale"] is False,"reviewed_roadmap")
+                    # Save only a founder-reviewed provisional plan, never finance.
+                    async def save(existing=None):
+                        body={**cas(),"founder_confirmed":True,"plan_label":PLAN,"operation_id":uuid4().hex}
+                        if existing: body.update(link_existing_venture_id=existing,expected_venture_case_revision=1)
+                        confirm("SAVE REVIEWED FICTIONAL PLAN")
+                        saved=await call("POST",BASE+"/cases/"+ref["case_id"]+"/review-save",body)
+                        require(saved["saved"] is True and saved["venture_case_revision"]==(2 if existing else 1)
+                                and saved["downstream_handoff"]["committed_money_or_order"] is False
+                                and saved["downstream_handoff"]["requires_separate_approval"] is True
+                                and UUID.fullmatch(saved["venture_id"]) and (not existing or saved["venture_id"]==existing), "saved_plan")
+                        await counts()
+                        return saved
+                    saved=await save()
+                    venture=saved["venture_id"]; old_ref=saved["case_ref"]
+                    report["saved_revision_1"]=True
+                    # Wipe session-local planner memory and relogin as same synthetic owner.
+                    await call("POST","/v1/auth/logout")
+                    require(not client.cookies.get("sahayak_session"),"logout_cookie")
+                    planner_session_store.clear()
+                    await login()
+                    listed=await call("GET",BASE+"/saved-cases")
+                    require(len(listed["cases"])==1 and listed["cases"][0]["venture_id"]==venture,"saved_list")
+                    resumed=await call("POST",BASE+"/ventures/"+venture+"/resume",{"locale":"en","expected_venture_case_revision":1})
+                    rd=resumed["case_detail"]
+                    require(resumed["venture_id"]==venture and resumed["venture_case_revision"]==1
+                            and rd["persisted_venture_id"]==venture and rd["case_ref"]["case_id"]!=old_ref["case_id"]
+                            and rd["case_ref"]["revision"]>old_ref["revision"] and rd["telemetry"]==[]
+                            and resumed["financial_records_created"]==0,"resumed_case")
+                    ref=rd["case_ref"];budget_readback(rd);report["same_durable_venture_after_relogin"]=True
+                    t,d=await turn("en",{"kind":"message","text":RESUMED})
+                    budget_readback(d)
+                    require(t["interaction"]["kind"]=="task" and t["interaction"]["task"]["status"]=="ready_to_review","resumed_task")
+                    await save(venture);report["saved_revision_2"]=True
+                    confirm("CONFIRM FICTIONAL MANAGEMENT TRANSITION")
+                    tr=await call("POST",BASE+"/ventures/"+venture+"/transition-to-management",{
+                        "expected_venture_case_revision":2,"founder_confirmed":True,"operation_id":uuid4().hex,"locale":"en"})
+                    require(tr["venture_id"]==venture and tr["venture_case_revision"]==2 and tr["saved_plan_revision"]==2
+                            and tr["transitioned"] is True and tr["financial_records_created"]==0
+                            and tr["committed_money_or_order"] is False,"management_transition")
+                    report["management_transition"]=True
+                    c=await counts();require(c["venture_cases"]==1 and c["venture_case_revisions"]==2,"one_durable_venture")
+                    report["journey_checks_passed"]=True
+                finally:
+                    await close_session()
+                require(report.get("consent_withdrawn") is True and report.get("session_closed") is True,"closure_hold")
+                report["proof_complete"]=True
     finally:
         await runtime.dispose();await admin.dispose();await dispose_engine()
 
@@ -346,7 +372,8 @@ def main():
     confirm("APPROVE SYNTHETIC EGRESS AND QUOTA")
     target.mkdir(mode=0o700)
     report={"source_commit":args.expected_sha,"scope":"private_api_only_fictional_owner","requested_model":MODEL,
-            "max_attempts":CAP,"attempts_dispatched":0,"turns":[],"proof_complete":False,"cleanup_confirmed":False}
+            "max_attempts":CAP,"attempts_dispatched":0,"turns":[],"proof_complete":False,"cleanup_confirmed":False,
+            "consent_withdrawn":False,"session_closed":False,"journey_checks_passed":False}
     logging.disable(logging.CRITICAL)
     cwd=Path.cwd()
     db=None
