@@ -161,7 +161,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   const base=origin+"/v1/venture-cases/"+venture;
   const order=await page.request.post(origin+"/v1/ops/orders",{headers,data:{
     customer_label:"Synthetic office buyer",items:[{name:"Lunch box",qty:5,unit:"pack"}],
-    total_amount_inr:"425.00",status:"confirmed",business_category:"food_preparation",
+    total_amount_inr:"425.00",status:"confirmed",business_category:"food",
     unit_label:"pack",operation_id:"synthetic-cloud-kitchen-"+Date.now()
   }});
   assert.equal(order.status(),201);
