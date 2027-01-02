@@ -73,6 +73,12 @@ const payments: readonly Payment[] = ["cash", "digital", "partial", "unpaid", "u
 const choices: readonly Choice[] = ["try", "revise", "decline", "notYet", "pause", "keepRunning"];
 const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-deva", te: "te-IN-u-nu-telu" };
 
+const optionalIntakeWords = {
+  en: { unknown: "Not known yet", costs: "Enter only amounts you know. Leave the rest blank; unknown does not mean zero.", partial: "Some costs are still unknown", sellUnknown: "I don't know where I'll sell yet" },
+  te: { unknown: "ఇంకా తెలియదు", costs: "తెలిసిన ఖర్చులు మాత్రమే రాయండి. మిగతావి ఖాళీగా వదలండి; తెలియదు అంటే సున్నా కాదు.", partial: "కొన్ని ఖర్చులు ఇంకా తెలియవు", sellUnknown: "ఎక్కడ అమ్మాలో ఇంకా తెలియదు" },
+  hi: { unknown: "अभी पता नहीं", costs: "सिर्फ़ पता वाली रकमें भरें। बाकी खाली छोड़ें; अज्ञात रकम शून्य नहीं है।", partial: "कुछ खर्च अभी पता नहीं हैं", sellUnknown: "अभी नहीं पता कहाँ बेचूँगा/बेचूँगी" },
+} as const;
+
 const realRecordsCopy = {
   en: { label: "Open My Business records", boundary: "This is only practice, not a transaction. Enter only what actually happened." },
   te: { label: "నా వ్యాపార లెక్కలు తెరవండి", boundary: "ఇది కేవలం అభ్యాసం, నిజమైన లావాదేవీ కాదు. నిజంగా జరిగినదాన్ని మాత్రమే నమోదు చేయండి." },
@@ -519,6 +525,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         id={name(which)} data-testid={name(which)} aria-invalid={state.issueField === which || undefined}
         autoComplete="off" spellCheck={false} value={state.numbers[which]?.text ?? ""}
         onChange={event => send(current({ type: "number", field: which, value: { text: event.currentTarget.value, locale } }))} />
+      {(state.issueField === which || !!state.numbers[which]?.text) && <button type="button" className={btn}
+        data-testid={name(which+"-unknown")} onClick={() => {
+          if (committedCommandRender.current === commandRender) send(current({ type: "number", field: which, value: { text: "", locale } }));
+        }}>{optionalIntakeWords[locale].unknown}</button>}
     </div>;
   }
   function group(label: string, content: ReactNode) {
@@ -911,10 +921,13 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           {state.places.work.state==="founderStated"&&<button type="button" className={btn} data-testid={name("sell-same-as-work")} aria-pressed={state.places.sell.state==="founderStated"&&state.places.sell.label===state.places.work.label} onClick={()=>{if(committedCommandRender.current===commandRender&&state.places.work.state==="founderStated"){setDifferentSell(false);send(current({type:"text",field:"sell",value:state.places.work.label}))}}}>{localityCopy.same}</button>}
           <button type="button" className={btn} data-testid={name("sell-different")} onClick={()=>{if(committedCommandRender.current===commandRender){setDifferentSell(true);send(current({type:"text",field:"sell",value:""}))}}}>{localityCopy.different}</button>
           {(differentSell||state.places.work.state!=="founderStated"||state.places.sell.state==="founderStated"&&state.places.sell.label!==state.places.work.label)&&placeField("sell")}
+          <button type="button" className={btn} data-testid={name("sell-unknown")} aria-pressed={state.places.sell.state==="unknown"} onClick={()=>{
+            if(committedCommandRender.current===commandRender){setDifferentSell(false);send(current({type:"placeState",role:"sell",value:"unknown"}));}
+          }}>{optionalIntakeWords[locale].sellUnknown}</button>
         </section>}
-        {!focused&&<p className="text-sm">{sc.moneyHelp}</p>}
+        <p className="text-sm text-inkMuted">{optionalIntakeWords[locale].costs}</p>
         {numeric("unitCost", true)}
-        {group(focused?fc.terms:sc.terms, allTerms.map(value => action("terms-" + value, focused?fc.termsChoices[value]:sc.costTerms[value], current({ type: "terms", value }), state.costTerms === value)))}
+        {group(focused?fc.terms:sc.terms, allTerms.map(value => action("terms-" + value, value==="partial"?optionalIntakeWords[locale].partial:focused?fc.termsChoices[value]:sc.costTerms[value], current({ type: "terms", value }), state.costTerms === value)))}
         {state.costTerms !== "noOther" && numeric("fixedCost", true)}
         {numeric("businessCash", true)}
         {!focused&&state.costTerms === "partial" && <p className="text-sm">{sc.afterReduce}</p>}

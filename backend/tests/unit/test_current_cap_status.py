@@ -107,6 +107,9 @@ async def test_current_status_currently_reviewed_cap_vs_spent_and_zero(monkeypat
         none = await c.get(URL)
         assert none.status_code == 404 and none.json()["error"]["code"] == "CAPITAL_FIREWALL_NOT_SET"
         assert not db.ledger_calls
+        absent = await c.get(URL, params={"missing_as_null": "true"})
+        assert absent.status_code == 200 and absent.json() is None
+        assert not db.rows and not db.events and not db.ledger_calls
         await review(c)
         db.spent = Decimal("301.08")
         out = await c.get(URL)
@@ -115,14 +118,19 @@ async def test_current_status_currently_reviewed_cap_vs_spent_and_zero(monkeypat
         assert row["reserve_protected"] is True
         assert row["business_limit_inr"] == "15000.00" and row["total_savings_inr"] == "16500.25"
         assert row["spent_so_far_inr"] == "301.08" and row["remaining_limit_inr"] == "14698.92"
+        current = await c.get(URL, params={"missing_as_null": "true"})
+        assert current.status_code == 200 and current.json() == row
         await review(c, "500.00", "500.00")
         row = (await c.get(URL)).json()
         assert row["business_limit_inr"] == "0.00" and row["spent_so_far_inr"] == "301.08"
         assert row["remaining_limit_inr"] == "0.00" and row["over_limit_by_inr"] == "301.08"
-        assert len(db.rows) == len(db.events) == len(db.ledger_calls) == 2
+        assert len(db.rows) == len(db.events) == 2 and len(db.ledger_calls) == 3
         db.owner = UUID(int=2)
         no_cap = await c.get(URL)
-        assert no_cap.status_code == 404 and len(db.ledger_calls) == 2
+        assert no_cap.status_code == 404 and len(db.ledger_calls) == 3
+        absent_other = await c.get(URL, params={"missing_as_null": "true"})
+        assert absent_other.status_code == 200 and absent_other.json() is None
+        assert len(db.ledger_calls) == 3
 
 
 @pytest.mark.asyncio
@@ -155,6 +163,8 @@ async def test_uncertain_historical_budget_never_reads_expenses_or_returns_parti
         before = len(db.rows), len(db.events)
         response = await c.get(URL)
         assert response.status_code == 409 and response.json()["error"]["code"] == "WHAT_IF_CONTEXT_REVIEW_REQUIRED"
+        explicit_optional = await c.get(URL, params={"missing_as_null": "true"})
+        assert explicit_optional.status_code == 409 and explicit_optional.json() == response.json()
         assert all(k not in response.text for k in ("16500", "15000", "reserve_protected", "spent_so_far_inr"))
         assert not db.ledger_calls and before == (len(db.rows), len(db.events))
 

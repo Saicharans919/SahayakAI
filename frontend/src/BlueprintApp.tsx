@@ -72,12 +72,16 @@ const isPilot = (v: Language): v is CanvasLocale => v === "te" || v === "hi" || 
 // preferences are read before a deliberate adult owner selection.
 export function BlueprintApp() {
   const [frame, setFrame] = useState<Frame>({ step: "language", locale: "te", visit: 0 });
+  // A route-only hint is not an identity or an adult grant. It changes only copy;
+  // the owner data stays unmounted until an explicit fresh sign-in choice.
+  const [ownerReturnHint,setOwnerReturnHint]=useState(()=>ownerPlannerEntryProfile!==null&&window.location.hash==="#/business");
   const active = useRef(frame);
   const [theme, setTheme] = useState<Theme>("light");
   // The draft exists only in this live entry visit, never in a URL or storage.
   const [planHandoff,setPlanHandoff]=useState<AuthTestPlanEnvelope|null>(null);
   const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask, handoff?:AuthTestPlanEnvelope) => {
     if (active.current !== basis) return;
+    if(step==="owner"||step==="learning"||step==="journey"||step==="adultChoice")setOwnerReturnHint(false);
     const next: Frame = { step, locale, visit: basis.visit + 1, ...(ownerTask?{ownerTask}:{}) };
     active.current = next;
     setPlanHandoff(authTestStage&&step==="owner"&&handoff?handoff:null);
@@ -124,7 +128,7 @@ export function BlueprintApp() {
       if (isPilot(language)) move(frame, "audience", language);
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
-      ownerPlannerProfile={ownerPlannerEntryProfile??undefined} onSignIn={ownerPlannerEntryProfile?()=>move(frame,"owner",frame.locale,true):authTestStage?()=>move(frame,"owner"):undefined} onAdult={() => move(frame, ownerPlannerEntryProfile?"owner":fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+      ownerPlannerProfile={ownerPlannerEntryProfile??undefined} ownerReturnHint={ownerReturnHint} legacyOwnerEntry={!fictionalStage&&!authTestStage&&!ownerPlannerEntryProfile} onSignIn={ownerPlannerEntryProfile?()=>move(frame,"owner",frame.locale,true):authTestStage?()=>move(frame,"owner"):!fictionalStage?()=>move(frame,"owner",frame.locale,true):undefined} onAdult={() => move(frame, ownerPlannerEntryProfile?"owner":fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
     {fictionalStage && frame.step === "adultChoice" && <main data-testid="demo-adult-choice" lang={frame.locale} className="practice-page">
       <header className="practice-heading"><h1>{stageCompact[frame.locale].title}</h1><p>{stageCompact[frame.locale].intro}</p></header>
       <div className="practice-choices">
@@ -137,7 +141,7 @@ export function BlueprintApp() {
     {(frame.step === "learning" || frame.step === "journey") && <Suspense key={"practice-" + frame.visit} fallback={<ScreenLoading language={frame.locale} />}>
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation={authTestStage?"focused":"guided"} adultConfirmed
-      onExit={back} onOpenOwner={() => move(frame, "owner")} onOpenOwnerTask={authTestStage?(target:AuthTestTask)=>move(frame,"owner",frame.locale,false,target):undefined}
+      onExit={back} onOpenOwner={() => move(frame, "owner",frame.locale)} onOpenOwnerTask={authTestStage?(target:AuthTestTask)=>move(frame,"owner",frame.locale,false,target):undefined}
       onOpenRecords={() => move(frame, "owner", frame.locale, true)}
       onTestPlanHandoff={authTestStage?(handoff:AuthTestPlanEnvelope)=>{
         if(active.current===frame&&takeAuthTestPlanHandoff(handoff))move(frame,"owner",handoff.locale,true,"plan",handoff);

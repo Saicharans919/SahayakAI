@@ -14,7 +14,7 @@ const row=(id:string,label:string,rev:number):VentureCaseResponse=>({
 });
 const noop=()=>{};
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();document.cookie="sahayak_csrf=;Max-Age=0;path=/";});
-async function setup({ focused = true, separatePlan = false, listFailure = false, ordinaryOwner = false } = {}){
+async function setup({ focused = true, separatePlan = false, listFailure = false, ordinaryOwner = false, canonicalOwner = false } = {}){
   vi.resetModules();
   vi.stubEnv("VITE_RENDER_AUTH_TEST",ordinaryOwner?"false":"true");vi.stubEnv("VITE_USE_COOKIE_SESSION","true");vi.stubEnv("VITE_ENABLE_ORDER_LEDGER_UI","false");
   vi.stubGlobal("fetch",vi.fn(()=>Promise.reject(Error("No network"))));
@@ -47,17 +47,18 @@ async function setup({ focused = true, separatePlan = false, listFailure = false
   const workspaceRead=vi.spyOn(apiClient,"getVentureOrderWorkspace").mockRejectedValue(Error("G2 cannot read the link workspace"));
   const caseEdit=vi.spyOn(apiClient,"updateVentureCase").mockRejectedValue(Error("G2 cannot update case details"));
   const pack=FALLBACK_DOMAIN_PACKS[0]!;
+  const ask=vi.fn();
   const testOwnerPort={mode:"owner_live_api",owner_id:A,session_generation:2,isCurrent:()=>true} as unknown as OwnerPlannerPort;
   function Host(){
     const s=useSession();
     const [portReady,setPortReady]=useState(false),[,setPing]=useState(0);
     const login=(id:string)=>{owner=id;s.setSessionFromAuth({founder_id:id,display_name:"Test founder",access_token:"synthetic",csrf_token:"workspace-test",preferred_language:"en-IN"} as AuthTokenResponse)};
     return <><button onClick={()=>login(A)}>Login A</button><button onClick={()=>login(B)}>Login B</button>{ordinaryOwner&&<><button onClick={()=>setPortReady(true)}>Verified port arrives</button><button onClick={()=>setPing(v=>v+1)}>Rerender host</button></>}
-      {s.phase==="authenticated"&&<MyBusinessView ownerPlannerPort={ordinaryOwner&&portReady&&s.founderId===A?testOwnerPort:undefined} t={getTranslations(s.effectiveLanguage)} language={s.effectiveLanguage} authToken={s.authToken}
+      {s.phase==="authenticated"&&<MyBusinessView canonicalOwnerProfile={canonicalOwner} ownerPlannerPort={ordinaryOwner&&portReady&&s.founderId===A?testOwnerPort:undefined} t={getTranslations(s.effectiveLanguage)} language={s.effectiveLanguage} authToken={s.authToken}
         hideAmounts={s.hideAmounts} silentMode practiceMode={s.practiceMode} founderName={s.founderName} domainPacks={[pack]} activePack={pack} sliceFlags={s.sliceFlags}
         onboarding={{businessCategory:"retail_vending",entryMode:"already_running",offeringName:"Test profile",unitLabel:"pack",skills:[],dailyHours:2,equipment:[],totalSavingsInr:0,householdReserveInr:0,businessLimitInr:0,confirmed:false}}
         capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={separatePlan?{...EMPTY_COFOUNDER_STATE,approvedPlan:{businessCategory:"retail_vending",offeringName:"Separate test operating plan",unitLabel:"pack",startupCostInr:0,totalSavingsInr:1000,householdReserveInr:500,businessLimitInr:500,expectedDailyProfitMinInr:20,expectedDailyProfitMaxInr:40,firstThreeSteps:[],schemes:[],approvedAt:"2027-01-02T00:00:00.000Z"}}:EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask={focused?"plan":undefined}
-        onUpdateOnboarding={noop} onSelectCategory={noop} onStartPractice100={noop} onOpenMoneySafety={noop} onPendingSyncChange={noop} onAskCoFounder={noop} onCaptionUpdate={noop}/>}
+        onUpdateOnboarding={noop} onSelectCategory={noop} onStartPractice100={noop} onOpenMoneySafety={noop} onPendingSyncChange={noop} onAskCoFounder={ask} onCaptionUpdate={noop}/>}
     </>;
   }
   render(<SessionProvider initialLanguage="en" requireFreshAuth><Host/></SessionProvider>);
@@ -66,7 +67,7 @@ async function setup({ focused = true, separatePlan = false, listFailure = false
   if(ordinaryOwner){await screen.findByTestId("biz-venture-cases-toggle");}
   else{if(!focused)fireEvent.click(await screen.findByTestId("biz-venture-cases-toggle"));
   if(listFailure)await screen.findByTestId("venture-cases-error");else await screen.findByTestId("venture-case-item-"+PLAN);}
-  return {writes,link,workspaceRead,caseEdit,advanceRevision:()=>{revision=4;}};
+  return {writes,link,workspaceRead,caseEdit,ask,advanceRevision:()=>{revision=4;}};
 }
 test("owner chooses an exact saved case, returns to refreshed revision after stock, and retires case context at account replacement",async()=>{
  const f=await setup();
@@ -145,5 +146,17 @@ test("verified ordinary owner's saved businesses open once when port hydration a
  await waitFor(()=>expect(screen.queryByTestId("venture-case-item-"+PLAN)).toBeNull());
  fireEvent.click(screen.getByRole("button",{name:"Rerender host"}));
  expect(screen.getByTestId("biz-venture-cases-toggle")).toHaveAttribute("aria-expanded","false");
+ expect(f.writes).not.toHaveBeenCalled();
+},60000);
+test("canonical owner keeps old worksheet separate and sends deliberate planning action to primary route without creating a case",async()=>{
+ const f=await setup({focused:false,ordinaryOwner:true,canonicalOwner:true,separatePlan:true});
+ fireEvent.click(screen.getByRole("button",{name:"Verified port arrives"}));
+ expect(await screen.findByTestId("venture-case-item-"+PLAN)).toBeVisible();
+ expect(screen.queryByTestId("separate-operating-plan-section")).toBeNull();
+ expect(screen.queryByTestId("approved-business-plan-card")).toBeNull();
+ expect(screen.getByTestId("canonical-legacy-worksheet-note")).toHaveTextContent("Older worksheet on this device (not linked)");
+ expect(screen.getByTestId("canonical-legacy-worksheet-note")).not.toHaveTextContent("Separate test operating plan");
+ fireEvent.click(screen.getByTestId("canonical-owner-open-planning"));
+ expect(f.ask).toHaveBeenCalledTimes(1);
  expect(f.writes).not.toHaveBeenCalled();
 },60000);

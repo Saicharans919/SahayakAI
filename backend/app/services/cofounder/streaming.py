@@ -42,6 +42,7 @@ from app.services.location.pincode_router import (
     get_confirmed_pincode_state,
     get_pincode_metadata,
 )
+from app.services.money_lexicon import exact_digit_rupees, has_invalid_digit_money_token
 
 TURN_TIMEOUT_S = 40.0
 _TOOL_INTENT = {
@@ -89,15 +90,55 @@ def _has_private_input(payload) -> bool:
     return _private(payload.model_dump(mode="python", exclude_unset=True))
 
 
+def _role_tokens(text: str, patterns: tuple[re.Pattern, ...]) -> dict[tuple[int, int], str] | None:
+    """Collect complete role-bound numeric tokens; deduplicate overlapping patterns."""
+    hits: dict[tuple[int, int], str] = {}
+    for pattern in patterns:
+        for hit in pattern.finditer(text):
+            start, end = hit.span(1)
+            # Some legacy patterns could otherwise match only the suffix of
+            # a grouped/decimal quantity or prefix of an invalid amount.
+            if (start > 0 and (text[start - 1].isdigit() or text[start - 1] in ".,")) or (
+                end < len(text) and (text[end].isdigit() or text[end] in ".,")
+            ):
+                return None
+            hits[(start, end)] = hit[1]
+    return hits
+
+
 def _profit_values(text: str):
-    """Require separately anchored price, cost, and units. Never harvest positional numbers."""
-    text = _PIN_TOKEN.sub(" ", text)
-    units = _UNITS_RE.search(text) or _EXTRA_UNITS.search(text)
-    price = _SELLING_PRICE_RE.search(text) or _SELL_VERB.search(text) or _SELL_SUFFIX.search(text)
-    cost = _COST_PRICE_RE.search(text) or _COST_SUFFIX.search(text)
-    if not (units and price and cost):
+    """Require complete, separate, unambiguous role-bound price, cost and units.
+
+    This tuple is trusted server evidence by the orchestrator; validate the
+    original token script/grouping before converting, never a parsed suffix.
+    """
+    if has_invalid_digit_money_token(text):
         return None
-    p, c, n = Decimal(price[1].replace(",", "")), Decimal(cost[1].replace(",", "")), int(units[1])
+    text = _PIN_TOKEN.sub(" ", text)
+    units = _role_tokens(text, (_UNITS_RE, _EXTRA_UNITS))
+    price_forward = _role_tokens(text, (_SELLING_PRICE_RE, _SELL_VERB))
+    cost_forward = _role_tokens(text, (_COST_PRICE_RE,))
+    price_suffix = _role_tokens(text, (_SELL_SUFFIX,))
+    cost_suffix = _role_tokens(text, (_COST_SUFFIX,))
+    if any(x is None for x in (units, price_forward, cost_forward, price_suffix, cost_suffix)):
+        return None
+    assert units is not None and price_forward is not None and cost_forward is not None
+    assert price_suffix is not None and cost_suffix is not None
+    # "price ₹10 cost ₹5" matches both the explicit price and an accidental
+    # "₹10 cost" suffix. A forward role owns its token; a true separate
+    # suffix amount for the same role is still ambiguous and fails closed.
+    price = price_forward | {span: token for span, token in price_suffix.items() if span not in cost_forward}
+    cost = cost_forward | {span: token for span, token in cost_suffix.items() if span not in price_forward}
+    if len(units) != 1 or len(price) != 1 or len(cost) != 1:
+        return None
+    if len(set(units) | set(price) | set(cost)) != 3:
+        return None
+    p, c, quantity = (exact_digit_rupees(next(iter(price.values()))),
+                      exact_digit_rupees(next(iter(cost.values()))),
+                      exact_digit_rupees(next(iter(units.values()))))
+    if p is None or c is None or quantity is None or quantity != quantity.to_integral_value():
+        return None
+    n = int(quantity)
     if not (0 < p <= 100000000 and 0 <= c <= 100000000 and 0 < n <= 100000):
         return None
     return p, c, n
@@ -382,6 +423,7 @@ async def stream_frames(
     llm_model: str,
     founder_id: UUID | None,
     hydrate: Callable[..., Awaitable[tuple[CoFounderContextInput, Decimal]]],
+    local_only: bool = False,
 ) -> AsyncIterator[str]:
     """Async generator is the owner of ongoing work; transport cancellation propagates."""
     lang = normalize_short_lang(lang, default="te")
@@ -412,9 +454,15 @@ async def stream_frames(
         return max(0.001, deadline - asyncio.get_running_loop().time())
 
     try:
-        ctx, spent = await asyncio.wait_for(
-            hydrate(founder_id, payload.founder_context, lang), remaining()
-        )
+        if local_only:
+            # The audience gate permits only local deterministic guidance: do
+            # not hydrate account records or admit a caller as a founder here.
+            founder_id = None
+            ctx, spent = payload.founder_context or CoFounderContextInput(), Decimal(0)
+        else:
+            ctx, spent = await asyncio.wait_for(
+                hydrate(founder_id, payload.founder_context, lang), remaining()
+            )
         if _private(ctx.model_dump(mode="python", exclude_unset=True)):
             yield frame("final_turn", {"turn": _guard(turn_id, lang, "clarify")})
             return
@@ -438,7 +486,7 @@ async def stream_frames(
                     history=payload.history[-6:],
                     active_business=payload.active_business,
                     _tool_intent=_TOOL_INTENT.get(tool),
-                    _local_only=i > 0 or payload.hide_amounts,
+                    _local_only=local_only or i > 0 or payload.hide_amounts,
                     _verified_profit=economics,
                 ),
                 remaining(),

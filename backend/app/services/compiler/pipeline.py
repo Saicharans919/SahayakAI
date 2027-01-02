@@ -11,6 +11,11 @@ from pydantic import BaseModel, Field
 from app.prompts.loader import render_prompt
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import quantize_inr
+from app.services.money_lexicon import (
+    TELUGU_WHOLE_MONEY,
+    exact_digit_rupees,
+    has_invalid_digit_money_token,
+)
 
 _CANCEL_PATTERNS = (
     # English
@@ -236,12 +241,16 @@ def _match_spoken_amount(transcript: str) -> Decimal | None:
 
 
 # A currency value belongs to its own completed action, never to another clause.
-_REPORTED_SALE = re.compile(r"\bsold\b|అమ్మాను|అమ్మాము|అమ్మేశాను|बेचा|बेची|बेचे|बिक्री हुई", re.I)
-_REPORTED_COST = re.compile(r"\b(?:spent|bought|purchased)\b|\bpaid\s+(?=(?:₹|rs\.?|inr|\d))|ఖర్చు|ఖర్చయ్య|కొన్నాను|చెల్లించాను|खर्च|ख़र्च|खरीदा|खरीदे|चुकाए", re.I)
+_REPORTED_SALE = re.compile(
+    r"\b(?:sold|ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b|అమ్మాను|అమ్మాము|అమ్మేశాను|అమ్మకాలు|అమ్మకం\s+వచ్చింది|बेचा|बेची|बेचे|बिक्री हुई",
+    re.I,
+)
+_REPORTED_COST = re.compile(r"\b(?:spent|bought|purchased|kharchu|kharcu|kharchulu|konnanu|konnaanu|pettanu|pettaanu)\b|\bpaid\s+(?=(?:₹|rs\.?|inr|\d))|ఖర్చు|ఖర్చయ్య|కొన్నాను|చెల్లించాను|खर्च|ख़र्च|खरीदा|खरीदे|चुकाए", re.I)
 _RECEIPT = re.compile(r"\b(?:was|were|got|they|customer|customers|client|clients)\s+paid\b|\bpaid\s+(?:me|us)\b", re.I)
 _NONFACT = re.compile(
     r"\b(?:if|could|might|would|maybe|never|not|no|didn['’]?t|haven['’]?t|will|plan to|suppose|would have)\b"
-    r"|అమ్మలేదు|ఖర్చు చేయలేదు|లేదు|ఒకవేళ|అమ్మితే|चाहता|चाहती|अगर|नहीं|बेचूँ तो", re.I
+    r"|అమ్మలేదు|ఖర్చు చేయలేదు|లేదు|ఒకవేళ|అమ్మితే|రేపు|అవుతాయి|అవుతుంది|అమ్మాలి|అమ్మాలంటే|పెంచాలి|పెంచుకోవాలి|ఎలా|ఎంత|"
+    r"\b(?:ledu|ledhu|ammaledu|konnaledu|okavela|aithe|repu|ammali|ela|entha)\b|चाहता|चाहती|अगर|नहीं|बेचूँ तो", re.I
 )
 _TOTAL_MARK = r"(?:\b(?:grand total|total(?:led)?|altogether|in all)\b|మొత్తం|కలిపి|कुल(?: मिलाकर)?|टोटल)"
 _EACH_MARK = r"(?:\b(?:each|apiece|per (?:piece|unit|item|tiffin|meal|box|plate))\b|@\s*|ఒక్కో(?:టి(?:కి)?)?|ఒక్కొక్క(?:టి(?:కి)?)?|చొప్పున|प्रति(?: पीस)?|हर एक|एक-एक|के हिसाब से)"
@@ -257,15 +266,16 @@ _NUMBER_WORDS.update({
     "एक सौ बीस": 120, "सौ बीस": 120, "एक सौ": 100, "सौ": 100,
     "पचास": 50, "बीस": 20, "दस": 10, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5,
 })
+_NUMBER_WORDS.update(TELUGU_WHOLE_MONEY)
 _DIGITS = r"\d+(?:,\d{2,3})*(?:\.\d{1,2})?"
 _NUMBER = _DIGITS + "|" + "|".join(re.escape(x) for x in sorted(_NUMBER_WORDS, key=len, reverse=True))
 _CUR = r"(?:₹|rs\.?(?![a-z])|inr\b|రూ\.?|रु\.?)"
-_RUPEES = r"(?:rupees?\b|రూపాయ(?:లు|లకు|లకి|ల)?|रुपये|रुपए|रूपये|रुपया)"
+_RUPEES = r"(?:rupees?\b|rupayalu\b|rupayalaki\b|rupayalaku\b|రూపాయ(?:లు|లకు|లకి|ల)?|रुपये|रुपए|रूपये|रुपया)"
 # Build one match per sum (a prefix and a suffix may both be spoken).
 _PRICE = re.compile(r"(?:" + _CUR + r"\s*(?P<p>" + _NUMBER + r")(?:\s*" + _RUPEES + r")?"
                     r"|(?<![\w.,])(?P<s>" + _NUMBER + r")\s*" + _RUPEES + r")", re.I)
 _ITEM_NOUN = (r"(?:tiffinlu|tiffins?|meals?|units?|boxes|items?|packets?|packs?|plates?|pieces?|orders?|"
-              r"blouses?|shirts?|టిఫిన్లు|టిఫిన్ల|ప్లేట్లు|ప్యాకెట్లు|టిఫిన్|టిఫిన్స్|टिफिन|टिफ़िन|प्लेट|पीस|पैकेट|थाली)(?![a-z])")
+              r"blouses?|shirts?|cups?|teas?|టీలు|కప్పులు|గ్లాసులు|టిఫిన్లు|టిఫిన్ల|ప్లేట్లు|ప్యాకెట్లు|టిఫిన్|టిఫిన్స్|टिफिन|टिफ़िन|प्लेट|पीस|पैकेट|थाली)(?![a-z])")
 _QTY = re.compile(r"(?<![\w.,])(" + _NUMBER + r")\s+" + _ITEM_NOUN, re.I)
 # In "ten ₹100 tiffins", ₹100 directly qualifies the noun, unlike "ten tiffins ₹100".
 _PRICED_NOUN = re.compile(r"(?<![\w.,])(" + _NUMBER + r")\s+(₹\s*" + _DIGITS + r")\s+(" + _ITEM_NOUN + r")", re.I)
@@ -277,15 +287,87 @@ _BREAK = re.compile(r"\s*(?:,(?!\d)|;|(?<!\d)\.(?!\d)|\.(?=\s+(?:I |we |then |�
 
 
 def _number_value(token: str) -> Decimal | None:
-    try:
-        return Decimal(_NUMBER_WORDS[token.lower()]) if token.lower() in _NUMBER_WORDS else Decimal(token.replace(",", ""))
-    except (ArithmeticError, ValueError):
+    normalized = re.sub(r"\s+", " ", token.strip().casefold())
+    if normalized in _NUMBER_WORDS:
+        return Decimal(_NUMBER_WORDS[normalized])
+    return exact_digit_rupees(token)
+
+
+_TELUGU_SALE_TOTAL = re.compile(
+    r"(?:రూపాయలు|రూ\.?|rupayalu)\s*(?:వచ్చాయి|వచ్చింది|వచ్చినాయి|vachayi|vacchayi|vachindi|vacchindi)",
+    re.I,
+)
+_TELUGU_SALE_VERB = re.compile(r"అమ్మాను|అమ్మాము|అమ్మేశాను|అమ్మకాలు|అమ్మకం|\b(?:ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b", re.I)
+_EXPENSE_LIST_FILLER = re.compile(
+    r"(?:ఈరోజు|ఈ\s+రోజు|ఇవాళ|నేడు|మొత్తం\s+ఖర్చు|ఖర్చులు|ఖర్చు(?:\s+అయ్యింది|\s+అయింది|\s+చేశాను)?|"
+    r"కొన్నాను|చెల్లించాను|ఖర్చయ్యింది|ఖర్చయింది|\b(?:today|expenses?|spent|bought|purchased|kharchulu|kharchu|kharcu|konnanu|"
+    r"konnaanu|pettanu|pettaanu|ivala|ee roju|on)\b)", re.I
+)
+_BARE_COST_TOKEN = re.compile(r"(?<![\w.,])(?:" + _NUMBER + r")(?![\w.,])", re.I)
+_QUANTITY_SUFFIX = re.compile(
+    r"\s*(?:kg|kgs|kilograms?|litres?|liters?|grams?|cups?|pieces?|packs?|కిలోలు|కిలో|లీటర్లు|లీటర్|గ్రాములు|కప్పులు|ప్యాకెట్లు|"
+    r"kilo|liter|litre|cup|pack)(?![a-z])", re.I
+)
+
+
+def _expense_item_list(text: str) -> list[dict[str, Any]] | None:
+    """Bind each named list item to its own exact amount under explicit cost context.
+
+    A bare number can be accepted only in a strict item/amount pair under an
+    explicit expense statement. Do not invent a cost from a quantity or drop a
+    sibling clause: any unresolved list returns a hold.
+    """
+    pieces = [p.strip(" :") for p in _BREAK.split(text.strip().rstrip(".!?।")) if p.strip(" :")]
+    if len(pieces) < 2 or not _REPORTED_COST.search(text) or _REPORTED_SALE.search(text) or _RECEIPT.search(text):
         return None
+    # Only actual comma-separated expense-like clauses enter this grammar.
+    if "," not in text:
+        return None
+    # A count × unit price and completed tender is the existing explicit
+    # sale grammar even without the literal verb "sold". Never consume that
+    # clause as one expense or hold its valid sibling cost; defer to the
+    # canonical mixed transaction parser.
+    if any(
+        _TENDER.search(piece)
+        and (_PRICED_NOUN.search(piece) or (_QTY.search(piece) and _EACH.search(piece)))
+        for piece in pieces
+    ):
+        return None
+    rows: list[dict[str, Any]] = []
+    for piece in pieces:
+        clean = _EXPENSE_LIST_FILLER.sub(" ", piece).strip(" :")
+        if not clean:
+            continue  # a pure expense heading/verb, never a monetary row
+        priced = list(_PRICE.finditer(clean))
+        if len(priced) == 1:
+            match = priced[0]
+            token = match.group("p") or match.group("s")
+        elif not priced:
+            tokens = list(_BARE_COST_TOKEN.finditer(clean))
+            if len(tokens) != 1 or _QUANTITY_SUFFIX.match(clean[tokens[0].end():]):
+                return []
+            match = tokens[0]
+            token = match.group()
+        else:
+            return []
+        amount = _number_value(token)
+        if amount is None or amount <= 0 or has_invalid_digit_money_token(clean):
+            return []
+        # The remaining phrase is the founder's own item label. A remaining
+        # unrelated number/unit, total, question or rate is not a valid item.
+        label = re.sub(r"\s+", " ", clean[:match.start()] + " " + clean[match.end():]).strip(" :₹")
+        if not label or len(label) > 80 or re.search(r"\d|[?!]|మొత్తం|కలిపి|\b(?:total|each|per)\b", label, re.I):
+            return []
+        rows.append({"action_type": "expense", "amount_inr": str(quantize_inr(amount)), "item": label,
+                     "note": piece[:120], "counterparty_label": ""})
+    return rows if len(rows) >= 2 else None
 
 
 def _clause_amount(text: str, *, sale: bool) -> Decimal | None:
     # No guessing units, unsupported composites, signs, malformed grouped digits or fractions.
-    if re.search(r"(?:[-−]\s*(?:₹|\d)|₹\s*[-−]|\b(?:minus|negative|thousand|lakhs?|crores?|million)\b|हजार|हज़ार|लाख|వేలు|వేల|లక్ష)", text, re.I):
+    if has_invalid_digit_money_token(text):
+        return None
+    if re.search(r"(?:[-−]\s*(?:₹|\d)|₹\s*[-−]|\b(?:minus|negative|thousand|lakhs?|crores?|million)\b|हजार|हज़ार|लाख|లక్ష)", text, re.I):
         return None
     if sale:
         text = _PRICED_NOUN.sub(r"\1 \3 \2 each", text)
@@ -321,7 +403,7 @@ def _clause_amount(text: str, *, sale: bool) -> Decimal | None:
     amount = _number_value(token)
     if amount is None or not (0 < amount <= 100000000):
         return None
-    if totals:
+    if totals or (sale and _TELUGU_SALE_TOTAL.search(text)):
         return quantize_inr(amount)
     if re.search(r"\b(?:per\b|each\b|apiece\b|a (?:piece|plate|box|unit)\b)|प्रति|చొప్పున", text, re.I) and not _EACH.search(text):
         return None  # unsupported unit of measure; never interpret a rate as a total
@@ -342,7 +424,8 @@ def _clause_amount(text: str, *, sale: bool) -> Decimal | None:
         if not (re.search(r"\bfor\s*$", text[:m.start()], re.I)
                 or re.match(r"\s*(?:में|को|కి|కు|లకు|లకి)", text[m.end():])
                 or re.search(r"రూపాయల(?:కు|కి)$", m.group(), re.I)
-                or (not _QTY.search(text) and re.search(r"\bsold\s*$|बिक्री हुई\s*$", text[:m.start()], re.I))):
+                or (not _QTY.search(text) and (re.search(r"\bsold\s*$|बिक्री हुई\s*$", text[:m.start()], re.I)
+                    or _TELUGU_SALE_VERB.search(text)))):
             return None
     return quantize_inr(amount) if amount <= 100000000 else None
 
@@ -351,14 +434,18 @@ def reported_transactions(text: str) -> tuple[list[dict[str, Any]], set[str]] | 
     """Recognized, clause-grounded previews and unresolved roles; None means not this grammar."""
     if not (_REPORTED_SALE.search(text) or _REPORTED_COST.search(text) or _RECEIPT.search(text)):
         return None
-    if is_cancel_utterance(text) or _NONFACT.search(text):
+    if is_cancel_utterance(text) or _NONFACT.search(text) or "?" in text:
         return [], {"unconfirmed"}
+    if has_invalid_digit_money_token(text) or re.search(r"[-−+]\s*(?:₹|\d)|₹\s*[-−+]", text):
+        return [], {"amount_inr"}
+    if (expense_rows := _expense_item_list(text)) is not None:
+        return (expense_rows, set()) if expense_rows else ([], {"expense"})
     clauses: list[str] = []
     for piece in _BREAK.split(text.strip().rstrip(".!?।")):
         if (_REPORTED_SALE.search(piece) or _REPORTED_COST.search(piece) or _RECEIPT.search(piece)
                 or (_TENDER.search(piece) and (_PRICED_NOUN.search(piece) or (_QTY.search(piece) and _EACH.search(piece))))):
             clauses.append(piece)
-        elif clauses and (_TOTAL.search(piece) or _EACH.search(piece)):
+        elif clauses and (_TOTAL.search(piece) or _EACH.search(piece) or (_REPORTED_SALE.search(clauses[-1]) and _TELUGU_SALE_TOTAL.search(piece))):
             clauses[-1] += ", " + piece
     rows: list[dict[str, Any]] = []
     missing: set[str] = set()
@@ -371,7 +458,7 @@ def reported_transactions(text: str) -> tuple[list[dict[str, Any]], set[str]] | 
         if not (sale or cost) and _TENDER.search(clause):
             sale = ["priced sale"]
         kind = "sale" if sale else "expense"
-        if len(sale) + len(cost) != 1:
+        if bool(sale) == bool(cost):
             missing.update(k for k, found in (("sale", sale), ("expense", cost)) if found)
             continue
         amount = _clause_amount(clause, sale=bool(sale))
@@ -572,6 +659,8 @@ def extract_spoken_drafts(
 ) -> DraftExtractionResult:
     """Detect ambiguity before creating drafts; emit domain-aware ActionDrafts once clarified."""
     # Cancel & explicit inline corrections take strict precedence over legacy shorthand.
+    if has_invalid_digit_money_token(transcript):
+        return DraftExtractionResult(status="needs_clarification", drafts=[], missing_clarifications=["amount_inr"])
     if (corrected := extract_inline_correction_draft(transcript, founder_id, business_category)) is not None:
         return corrected
     # An explicit reported transaction must not fall through to the legacy shorthand grammar.

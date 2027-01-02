@@ -13530,7 +13530,9 @@ export interface operations {
     };
     get_capital_firewall_status_v1_context_capital_firewall_get: {
         parameters: {
-            query?: never;
+            query?: {
+                missing_as_null?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13543,7 +13545,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CapitalFirewallStatusResponse"];
+                    "application/json": components["schemas"]["CapitalFirewallStatusResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

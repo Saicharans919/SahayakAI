@@ -109,3 +109,51 @@ it("notebook stages suggest ordinary questions and don't egress or erase a typed
  expect(g("cofounder-text-input")).toHaveValue("What should I verify before recording a sale, expense or payment?");expect(send).not.toHaveBeenCalled();field("cofounder-text-input","My specific question");act(()=>old());open();click("cofounder-notebook-step-2");
  expect(g("cofounder-text-input")).toHaveValue("My specific question");expect(send).not.toHaveBeenCalled();
 });
+
+
+it("keeps checked state and hours through successful first and second turns despite profile and unapproved idea enrichment",async()=>{
+ const unsafe="LEGACY_GRANT pay a fee and apply for MUDRA now.";
+ const safe="Ask nearby buyers what tea they prefer.";
+ const response=(id:string)=>({turn:{turn_id:id,intent:"clarify",workflow_stage:"S1_IDEA_SETUP",assistant_reply:id==="tea-1"?safe+" "+unsafe:safe,spoken_reply:id==="tea-1"?unsafe:safe,next_suggestions:[],proposal:id==="tea-1"?{proposal_id:"tea-check",intent:"clarify",title:"Business question",summary:safe,can_approve:false,clarify_options:[]}:null},proposals:id==="tea-1"?[{proposal_id:"legacy-scheme",intent:"check_schemes",title:unsafe,summary:unsafe,can_approve:false,schemes:[]}]:[],founder_case:null,error:null}) as never;
+ const sender=vi.spyOn(apiClient,"coFounderStream").mockResolvedValueOnce(response("tea-1")).mockResolvedValueOnce(response("tea-2")).mockResolvedValueOnce(response("tea-3"));
+ const host=render(<Host/>);confirm("4");field("cofounder-text-input","I want to start a tea stall in Kurnool.");
+ host.rerender(<Host offeringName="Unapproved tea idea" businessCategory="food" dailyHours={6}/>);expect(g("cofounder-text-input")).toHaveValue("I want to start a tea stall in Kurnool.");expect(g("personal-context-confirmed")).toHaveTextContent("4");expect(sender).not.toHaveBeenCalled();
+ click("cofounder-send-btn");await screen.findByTestId("cofounder-assistant-reply");
+ expect(g("personal-context-confirmed")).toHaveTextContent("Andhra Pradesh");expect(g("personal-context-confirmed")).toHaveTextContent("4");
+ host.rerender(<Host offeringName="Tea stall" businessCategory="food" dailyHours={5} savedState={{...EMPTY_COFOUNDER_STATE,state:"Telangana"}}/>);
+ expect(g("personal-context-confirmed")).toHaveTextContent("Andhra Pradesh");expect(g("personal-context-confirmed")).toHaveTextContent("4");
+ field("cofounder-text-input","What should I check first?");click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(2));await waitFor(()=>expect(g("cofounder-assistant-reply").closest("article")).toHaveTextContent("What should I check first?")); // Earlier replies remain intentionally collapsed.
+ expect(sender.mock.calls[1]![0].founder_context).toMatchObject({state:"Andhra Pradesh",daily_hours:"4",area_type:null,pincode:null});
+ expect(sender.mock.calls[1]![0].history).toEqual(expect.arrayContaining([{role:"user",text:"I want to start a tea stall in Kurnool."},expect.objectContaining({role:"assistant",text:"Ask nearby buyers what tea they prefer."})]));
+ expect(JSON.stringify(sender.mock.calls[1]![0].history)).not.toContain(unsafe);
+ const earlier=screen.getByText("Earlier steps").closest("details")!;fireEvent.click(screen.getByText("Earlier steps"));await waitFor(()=>expect(earlier).toHaveAttribute("open"));
+ await waitFor(()=>expect(earlier).toHaveTextContent("I want to start a tea stall in Kurnool."));expect(earlier).toHaveTextContent(safe);expect(earlier).not.toHaveTextContent(unsafe);
+ click("personal-context-open");field("personal-context-hours","3");field("personal-context-state","Telangana");field("cofounder-text-input","Check my revised time.");click("cofounder-send-btn");expect(sender).toHaveBeenCalledTimes(2);
+ click("personal-context-confirm");expect(sender).toHaveBeenCalledTimes(2);click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(3));expect(sender.mock.calls[2]![0].founder_context).toMatchObject({state:"Telangana",daily_hours:"3"});
+ await waitFor(()=>expect(screen.getAllByTestId("cofounder-assistant-reply").at(-1)?.closest("article")).toHaveTextContent("Check my revised time."));
+ field("cofounder-text-input","Unsent next question.");host.rerender(<Host offeringName="Tea stall" businessCategory="food" dailyHours={5} language="te" t={getTranslations("te")}/>);expect(q("personal-context-confirmed")).toBeNull();expect(g("cofounder-text-input")).toHaveValue("");
+ confirm("2");field("cofounder-text-input","Unsent question from this owner.");host.rerender(<Host authToken="fake-owner-b" offeringName="Tea stall" businessCategory="food" dailyHours={5} language="te" t={getTranslations("te")}/>);expect(g("cofounder-text-input")).toHaveValue("");expect(q("personal-context-confirmed")).toBeNull();expect(sender).toHaveBeenCalledTimes(3);
+});
+
+
+it.each([
+ {name:"exact",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:true},
+ {name:"missing total",total:undefined,reserve:"3000.00",limit:"2000.00",accepted:false},
+ {name:"missing reserve",total:"5000.00",reserve:undefined,limit:"2000.00",accepted:false},
+ {name:"wrong total",total:"6000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
+ {name:"wrong reserve",total:"5000.00",reserve:"2000.00",limit:"2000.00",accepted:false},
+ {name:"wrong limit",total:"5000.00",reserve:"3000.00",limit:"5000.00",accepted:false},
+ {name:"noncanonical limit",total:"5000.00",reserve:"3000.00",limit:"2e3",accepted:false},
+])("admits business setup receipt only when exact founder money is echoed ($name)",async({total,reserve,limit,accepted})=>{
+ const idea={turn_id:"tea-plan",intent:"explore_business",workflow_stage:"S1_IDEA_SETUP",assistant_reply:"Check tea demand first.",spoken_reply:"Check tea demand first.",next_suggestions:[],proposal:{proposal_id:"tea-setup",intent:"explore_business",title:"Tea stall plan",summary:"Check tea demand first.",can_approve:true,business_options:[{option_id:"tea",title:"Tea stall",why_it_fits:"Check nearby buyers",business_category:"food",economic_archetype:"make_to_order",unit_label:"cup",startup_cost_inr:"1000.00",expected_daily_profit_min_inr:"0",expected_daily_profit_max_inr:"0",recommended_business_budget_inr:"4000.00",recommended_home_reserve_inr:"6000.00",recommended_total_savings_inr:"10000.00",suggested_daily_units:1,suggested_price_inr:"1",suggested_unit_cost_inr:"1",first_three_steps:["Ask nearby buyers"],schemes:[]}],schemes:[],clarify_options:[],money_drafts:[]}};
+ vi.spyOn(apiClient,"coFounderStream").mockResolvedValue({turn:idea,proposals:[idea.proposal],founder_case:null,error:null} as never);
+ const apply=vi.spyOn(apiClient,"coFounderApply").mockResolvedValue({applied:true,apply_type:"business_setup",persisted_remotely:true,total_savings_inr:total,household_reserve_inr:reserve,business_limit_inr:limit,message:"Saved",capital_reserve_warning:false,over_limit_by_inr:"0.00"} as never);
+ const approved=vi.fn();render(<Host onBusinessApproved={approved}/>);confirm("4");field("cofounder-text-input","I want a tea stall in Kurnool.");click("cofounder-send-btn");
+ await screen.findByTestId("proposal-card-explore_business");
+ // The integrated card has mandatory inputs; the isolated pre-card fixture still requires opening its disclosure.
+ if(q("proposal-edit-toggle"))click("proposal-edit-toggle");else{expect(g("proposal-edit-savings")).toHaveValue("");expect(g("proposal-edit-reserve")).toHaveValue("");expect(g("proposal-approve-btn")).toBeDisabled()}
+ expect(g("proposal-edit-savings")).toBeVisible();field("proposal-edit-biz-name","My tea stall");field("proposal-edit-savings","5000");field("proposal-edit-reserve","3000");click("proposal-approve-btn");
+ await waitFor(()=>expect(apply).toHaveBeenCalledTimes(1));expect(apply.mock.calls[0]![0].business_setup).toMatchObject({total_savings_inr:"5000",household_reserve_inr:"3000"});
+ if(accepted){await screen.findByTestId("proposal-saved-badge");expect(approved).toHaveBeenCalledOnce();expect(approved).toHaveBeenCalledWith(expect.objectContaining({totalSavingsInr:5000,householdReserveInr:3000,businessLimitInr:2000}),"remote");}
+ else{await screen.findByTestId("proposal-save-unknown");expect(approved).not.toHaveBeenCalled();expect(q("proposal-approve-btn")).toBeNull();expect(q("proposal-saved-badge")).toBeNull();}
+});

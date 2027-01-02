@@ -19,6 +19,28 @@ export function hasAmbiguousNumericToken(input: string): boolean {
   return (input.match(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu) ?? []).some(hasAmbiguousDigitScript);
 }
 
+const EXACT_SPOKEN_DIGITS=/^(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+|[1-9][0-9]?(?:,[0-9]{2})+,[0-9]{3})(?:\.[0-9]{1,2})?$/u;
+function exactDigitMentions(text:string):number[]|null {
+  const chunks=normalizeDigits(text).match(/\d+(?:[.,]\d+)*/gu)??[];
+  if(chunks.some(x=>!EXACT_SPOKEN_DIGITS.test(x)))return null;
+  const values=chunks.map(x=>Number(x.replace(/,/g,"")));
+  if(values.some(x=>!Number.isFinite(x)||x>100_000_000))return null;
+  return values.filter(x=>x>0);
+}
+// Closed Roman Telugu scale phrases. Their complete number/unit boundary
+// prevents unrelated words in an item label from becoming currency.
+const ROMAN_TELUGU_SCALE=/\b(oka|okati|rendu|moodu|mudu|nalugu|aidu|ayidu|aaru|aru|eedu|edu|enimidi|tommidi|padi)\s+(vandalu|vandala|vanda|velu|vela|veelu|veela)\b/giu;
+const ROMAN_TELUGU_COUNTS:Record<string,number>={oka:1,okati:1,rendu:2,moodu:3,mudu:3,nalugu:4,aidu:5,ayidu:5,aaru:6,aru:6,eedu:7,edu:7,enimidi:8,tommidi:9,padi:10};
+function romanTeluguMoney(text:string):number|null {
+  const matches=[...text.matchAll(ROMAN_TELUGU_SCALE)];
+  if(matches.length!==1)return null;
+  const [whole,count,scale]=matches[0]!;
+  const pure=text.trim().toLowerCase()===whole.toLowerCase();
+  if(!pure&&!/\b(?:rupayalu|rupayi|rupees?|rs)\b|₹/iu.test(text))return null;
+  const key=scale!.toLowerCase();
+  return ROMAN_TELUGU_COUNTS[count!.toLowerCase()]!*(key.startsWith("vanda")?100:1000);
+}
+
 const ENGLISH_UNITS: Record<string, number> = {
   zero: 0,
   one: 1,
@@ -401,16 +423,12 @@ function parseEnglishWords(tokens: string[]): number | null {
 export function parseSpokenAmount(utterance: string, _language?: Language): number | null {
   if (!utterance || !utterance.trim() || hasAmbiguousNumericToken(utterance)) return null;
 
-  const normalized = normalizeDigits(utterance);
-
-  // 1. Explicit numeric / currency match (₹120, 1,250, 120.50, ౧౨౦, १२०)
-  const numMatch = normalized.match(/(?:₹|rs\.?\s*)?(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/i);
-  if (numMatch?.[1]) {
-    const val = Number(numMatch[1].replace(/,/g, ""));
-    if (Number.isFinite(val) && val > 0) {
-      return val;
-    }
-  }
+  // Validate the entire original numeric token, never its positive prefix.
+  const digitValues=exactDigitMentions(utterance);
+  if(digitValues===null)return null;
+  if(digitValues.length>0)return digitValues[0]!;
+  const roman=romanTeluguMoney(utterance);
+  if(roman!==null)return roman;
 
   // 2. Spoken Telugu words
   if (/[\u0C00-\u0C7F]/.test(utterance)) {
@@ -478,18 +496,14 @@ export function parseWholeCorrectionWords(raw: string, language?: Language): num
 /** Extracts the last spoken amount when an utterance contains a correction like "not 150, 120". */
 export function parseCorrectedAmount(utterance: string, language?: Language): number | null {
   if (hasAmbiguousNumericToken(utterance)) return null;
-  const normalized = normalizeDigits(utterance);
-  const allDigits = Array.from(
-    normalized.matchAll(/(?:₹|rs\.?\s*)?(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi),
-  )
-    .map((m) => Number((m[1] ?? "").replace(/,/g, "")))
-    .filter((n) => Number.isFinite(n) && n > 0);
+  const allDigits=exactDigitMentions(utterance);
+  if(allDigits===null)return null;
 
   if (allDigits.length >= 2) {
     return allDigits[allDigits.length - 1] ?? null;
   }
   // If comma-separated correction phrase (e.g. "కాదు, నూట ఇరవై"), parse the part after the comma first
-  const segments = utterance.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+  const segments = utterance.split(/,(?!\d)|;/).map((s) => s.trim()).filter(Boolean);
   if (segments.length >= 2) {
     const tail = parseSpokenAmount(segments[segments.length - 1]!, language);
     if (tail !== null) return tail;
@@ -499,10 +513,8 @@ export function parseCorrectedAmount(utterance: string, language?: Language): nu
 
 export function extractAllNumericMentions(utterance: string): number[] {
   if (hasAmbiguousNumericToken(utterance)) return [];
-  const normalized = normalizeDigits(utterance);
-  const digits = Array.from(normalized.matchAll(/(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)/g))
-    .map((m) => Number((m[1] ?? "").replace(/,/g, "")))
-    .filter((n) => Number.isFinite(n) && n > 0);
+  const digits=exactDigitMentions(utterance);
+  if(digits===null)return [];
   if (digits.length > 0) return digits;
   const wordVal = parseSpokenAmount(utterance);
   return wordVal !== null ? [wordVal] : [];

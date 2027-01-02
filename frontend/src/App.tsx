@@ -230,8 +230,9 @@ function AppShell({
   });
 
   const language = session.effectiveLanguage;
-  const canvasAllowed = canvasLocale !== null;
-  const showLocalFounderEntry = FounderLocalJourney !== null && localFounderOriginPath() && isCanvasLanguage(language);
+  const canonicalOwnerEntryBuild=ownerPlannerProfileEnabled();
+  const canvasAllowed = canvasLocale !== null&&!canonicalOwnerEntryBuild;
+  const showLocalFounderEntry = !canonicalOwnerEntryBuild && FounderLocalJourney !== null && localFounderOriginPath() && isCanvasLanguage(language);
   const canvasEntry = useRef<HTMLButtonElement>(null);
   const openLocalFromHome = useContext(LocalFounderHomeEntry);
   const guestHomeLanguage = useRef<CanvasLanguage | null>(null);
@@ -704,6 +705,7 @@ function AppShell({
           {activeView === "business" && (
             <MyBusinessView
               ownerPlannerPort={ownerPlannerPort??undefined}
+              canonicalOwnerProfile={ownerPlannerProfile}
               ownerPlannerSelectedId={ownerSelectedId}
               onOwnerPlannerSelected={()=>setOwnerSelected(null)}
               onResumePlanner={ownerPlannerPort?onOwnerResume:undefined}
@@ -757,7 +759,7 @@ function AppShell({
             (session.hydrating||(!consumedTask.current&&(defaultOwnerPlan||incomingTask))?<ScreenLoading language={language}/>:<AuthTestOwnerDashboard
               locale={isCanvasLanguage(language)?language:"en"} lastTask={lastOwnerTask}
               privacyHidden={session.hideAmounts} onChoose={openTestTask} registerPrivacy={registerCustomerGoalPrivacy}/>)}
-          {(!authTest&&(activeView === "home" || activeView === "business")||!!plannerPort&&activeView==="home") && !moneyModalOpen && (
+          {(!authTest&&(activeView === "home" || !ownerPlannerProfile&&activeView === "business")||!!plannerPort&&activeView==="home") && !moneyModalOpen && (
             <CoFounderWorkspace
               key={ownerPlannerProfile?activeView:`${activeView}:${language}`}
               ownerPlannerLiveProfile={ownerPlannerProfile}

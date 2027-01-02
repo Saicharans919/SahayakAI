@@ -167,6 +167,10 @@ _CONTACTS = {
     ("110001", "dic"): ("Office of the Commissioner of Industries", "419 FIE, Udyog Sadan, Patparganj, Delhi 110092", "https://industries.delhi.gov.in/industries/contact-us"),
     ("504293", "municipal"): ("Asifabad Municipality", "Hudco Colony, Asifabad, Telangana 504293", "https://asifabadmunicipality.telangana.gov.in/asifabad/contact"),
     ("823001", "rseti"): ("Punjab National Bank RSETI, Gaya", "", "https://ncs.gov.in/ruralSelfEmploymentScheme"),
+    # Official public directory entry points only: no exact address or phone
+    # and no claim that a PIN establishes city/mandal office coverage.
+    ("518001", "dic"): ("", "", "https://kurnool.ap.gov.in/industries/"),
+    ("518001", "municipal"): ("", "", "https://kurnool.cdma.ap.gov.in/ulbprofile/kurnool/services/"),
 }
 # Public DIC office addresses, copied verbatim from the original repo snapshot.
 # Confirm opening hours and address with the district office before travelling.
@@ -493,7 +497,14 @@ async def resolve_pincode_offices(
         if source == "postal_prefix_fallback":
             district = ""
         roles = _RURAL_ROLES if area == _RURAL else _METRO_ROLES
-        contacts = [_contact(pin, role, district or pin, state) for role in roles]
+        if pin == "518001":
+            # A district-government postal reference is not the founder's
+            # operating locality. Retain unclassified candidate status.
+            if source == "postal_prefix_fallback":
+                locality = "Kurnool"
+            if area == _UNKNOWN:
+                roles = ("dic", "csc_meeseva", "municipal")
+        contacts = [_contact(pin, role, district or ("Kurnool" if pin == "518001" else pin), state) for role in roles]
     offices = []
     for item in contacts:
         role = item["office_type"]
@@ -513,10 +524,18 @@ async def resolve_pincode_offices(
         "rural_aspirational" if area == _RURAL else "metro"
     )
     disambig_req, disambig_note, warning_code = _resolve_catchment_boundary(pin, lang)
+    guidance = _area_guidance(area, lang, curated=cur is not None, user_hint=use_hint)
+    if pin == "518001" and area == _UNKNOWN:
+        guidance = _pick(
+            lang,
+            "మీ దుకాణం కర్నూలు నగరంలో ఉందా, బయట మండలంలో ఉందా? పిన్ కోడ్‌తో ఇది తెలియదు. నగరంలో ఉంటే పురపాలక సేవల లింక్ చూడండి. లేకపోతే జిల్లా పరిశ్రమల కార్యాలయంలో సరైన కార్యాలయం గురించి అడగండి.",
+            "आपकी दुकान कर्नूल नगर में है या बाहर किसी मंडल में? पिन से तय नहीं होता। नगर में है तो नगर सेवा लिंक देखें, नहीं तो ज़िला उद्योग कार्यालय से सही दफ़्तर पूछें।",
+            "Is your stall inside Kurnool city or in an outside mandal? The PIN does not establish this. Use municipal services only if inside the city; otherwise ask the district industries office which desk covers your site.",
+        )
     return CoFounderOfficeLocatorProposal(
         pincode=pin, locality=locality, district=district, state=state,
         area_type=wire_area, area_classification=area, candidate_only=(cur is None),
-        area_guidance=_area_guidance(area, lang, curated=cur is not None, user_hint=use_hint),
+        area_guidance=guidance,
         catchment_disambiguation_required=disambig_req,
         catchment_boundary_note=disambig_note,
         jurisdiction_warning_code=warning_code,

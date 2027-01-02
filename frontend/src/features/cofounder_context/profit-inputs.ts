@@ -9,7 +9,7 @@ export interface ConfirmedProfitInputs {
 export function initialProfitDraft(p:CoFounderProfitProposal):ProfitDraft {
  // A price/cost/quantity proposal can be adopted only by reviewing these visible values.
  // Legacy responses may insert 4/0/0, so those inputs must come from the founder.
- return {price:String(p.selling_price_per_unit_inr??""),cost:String(p.unit_cost_inr??""),units:String(p.units_per_day??""),hours:"",overhead:"",waste:""};
+ return {price:String(p.selling_price_per_unit_inr??""),cost:p.unit_cost_inr!=null&&Number(p.unit_cost_inr)>0?String(p.unit_cost_inr):"",units:String(p.units_per_day??""),hours:"",overhead:"",waste:""};
 }
 function decimal(s:string):string|null{
  if(hasAmbiguousDigitScript(s))return null;

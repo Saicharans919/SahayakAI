@@ -1573,7 +1573,8 @@ export function advanceJourney(state: State, action: Action): State {
       const prior = state.numbers[field];
       const changedQuantity = field === "quantity" && prior?.text !== value.text;
       const next = invalidate(state, { numbers: { ...state.numbers, [field]: accepted ? value : null },
-        ...(changedQuantity ? { costTerms: "partial" as const, revisedTrialPrice: null } : {}),
+        ...(changedQuantity || accepted && value.text === "" && (field === "unitCost" || field === "fixedCost")
+          ? { costTerms: "partial" as const, revisedTrialPrice: null } : {}),
         ...(!isMoney(field) ? { chosenHypothesis: null } : {}),
       });
       return accepted ? next : { ...next, issue: numericIssue(field), issueField: field };

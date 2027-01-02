@@ -9,6 +9,7 @@ import pytest
 from fastapi import FastAPI
 
 from app.api.v1 import cofounder as route
+from app.core import guardrails
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.schemas.domain import CoFounderTextStreamEvent
@@ -40,6 +41,7 @@ def registered(monkeypatch, *, enabled=True, legacy=False):
 
     # Replace settings via a mock constructor specific to this module.
     monkeypatch.setattr(route, "get_settings", lambda: Settings(_env_file=None, cofounder_reviewed_intent_stream_enabled=enabled))
+    monkeypatch.setattr(guardrails, "get_settings", lambda: Settings(_env_file=None, require_explicit_audience_gate=True, emergency_stop_egress=False))
     for name in ("_hydrate_context_for_founder", "founder_rls_transaction", "record_pipeline_trace",
                  "get_speech_adapter", "run_cofounder_turn"):
         monkeypatch.setattr(route, name, forbidden)
@@ -50,7 +52,7 @@ def registered(monkeypatch, *, enabled=True, legacy=False):
 
 
 def post(app, payload, auth=True, more=None):
-    headers = {"Accept": "text/event-stream", **(more or {})}
+    headers = {"Accept": "text/event-stream", "X-Sahayak-Audience": "adult", **(more or {})}
     if auth:
         headers["Authorization"] = "Bearer " + create_access_token(SUBJECT)
     async def run():
@@ -153,7 +155,8 @@ def test_an_asgi_24_disconnect_ends_review_without_a_final_or_legacy_fallback(mo
                  "http_version": "1.1", "method": "POST", "path": PATH, "raw_path": PATH.encode(),
                  "root_path": "", "query_string": b"", "scheme": "http", "server": ("app.invalid", 80),
                  "client": ("test.invalid", 1), "headers": [(b"content-type", b"application/json"),
-                 (b"authorization", ("Bearer " + create_access_token(SUBJECT)).encode())]}
+                 (b"authorization", ("Bearer " + create_access_token(SUBJECT)).encode()),
+                             (b"x-sahayak-audience", b"adult")]}
         await asyncio.wait_for(app(scope, receive, send), timeout=1)
         assert any(e["type"] == "http.response.start" and e["status"] == 200 for e in sent)
         assert not any(e.get("body") for e in sent)

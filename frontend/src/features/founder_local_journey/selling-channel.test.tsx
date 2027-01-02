@@ -174,3 +174,24 @@ test("old Direct cost controls cannot reassert fee terms in the Marketplace tran
   click("begin-practice");
   expect(get("handover-handedOver")).toBeVisible();
 });
+
+test.each(locales)("%s: a rejected optional cost can be marked unknown without inventing a fee", locale => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  render(<FounderLocalJourney initialLocale={locale} onExit={() => {}} />);
+  enterOffer(true);
+  click("terms-complete");
+  write("fixedCost", "not known");
+  expect(get("fixedCost")).toHaveAttribute("aria-invalid", "true");
+  expect(get("fixedCost")).toHaveValue("");
+  click("review-offer");
+  expect(find("accepted")).not.toBeInTheDocument();
+  click("fixedCost-unknown");
+  expect(get("terms-partial")).toHaveAttribute("aria-pressed", "true");
+  expect(get("unitCost")).toHaveValue("72");
+  expect(get("businessCash")).toHaveValue("250");
+  click("review-offer");
+  expect(get("accepted")).toBeInTheDocument();
+  expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "unknown");
+  expect(fetch).not.toHaveBeenCalled();
+});

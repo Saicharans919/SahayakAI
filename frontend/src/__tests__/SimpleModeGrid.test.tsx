@@ -116,14 +116,14 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
       onEvent({ version: 1, type: "final_turn", seq: 1, turn_id: idea.turn_id, payload });
       return payload;
     });
-    vi.spyOn(apiClient, "coFounderApply").mockResolvedValue({
+    const apply=vi.spyOn(apiClient, "coFounderApply").mockResolvedValue({
       applied: true,
       persisted_remotely: false,
       apply_type: "business_setup",
       message: "Saved to My Business ✓",
-      total_savings_inr: "10000.00",
-      household_reserve_inr: "6000.00",
-      business_limit_inr: "4000.00",
+      total_savings_inr: "5000.00",
+      household_reserve_inr: "2000.00",
+      business_limit_inr: "3000.00",
       capital_reserve_warning: false,
       over_limit_by_inr: "0.00",
     });
@@ -136,13 +136,22 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
     fireEvent.click(screen.getByTestId("personal-context-confirm"));fireEvent.click(screen.getByTestId("cofounder-send-btn"));
 
     expect(await screen.findByTestId("proposal-card-explore_business")).toBeInTheDocument();
-    expect(screen.queryByTestId("proposal-edit-panel")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("proposal-edit-toggle"));
     expect(screen.getByTestId("proposal-edit-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("proposal-edit-savings")).toHaveValue("");
+    expect(screen.getByTestId("proposal-edit-reserve")).toHaveValue("");
+    expect(screen.getByTestId("proposal-approve-btn")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("proposal-edit-savings"),{target:{value:"౫,౦౦౦"}});
+    fireEvent.change(screen.getByTestId("proposal-edit-reserve"),{target:{value:"౨0౦౦"}});
+    expect(screen.getByTestId("proposal-approve-btn")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("proposal-edit-reserve"),{target:{value:"౨,౦౦౦"}});
+    expect(screen.getByTestId("proposal-approve-btn")).toBeEnabled();
+    expect(screen.getByTestId("proposal-actual-budget")).toHaveTextContent("3,000");
+    expect(apply).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("proposal-approve-btn"));
     expect(await screen.findByTestId("proposal-saved-badge")).toBeInTheDocument();
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply.mock.calls[0]![0].business_setup).toMatchObject({total_savings_inr:"5000",household_reserve_inr:"2000"});
 
     fireEvent.click(screen.getByTestId("proposal-view-business-btn"));
     expect(await screen.findByTestId("approved-business-plan-card")).toHaveTextContent(

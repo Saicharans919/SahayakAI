@@ -80,6 +80,12 @@ from app.services.location.pincode_router import (
     get_pincode_metadata,
     resolve_pincode_offices,
 )
+from app.services.money_lexicon import (
+    TELUGU_WHOLE_PATTERN,
+    exact_digit_rupees,
+    exact_telugu_whole_rupees,
+    has_invalid_digit_money_token,
+)
 from app.services.policy.evaluator import evaluate_policy_rule, get_rules_for_category
 from app.services.policy.loader import load_policy_corpus
 
@@ -114,8 +120,8 @@ _ALLOWED_ACTION_TYPES = frozenset(
 
 _NUMBER_TOKEN_RE = re.compile(r"(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d+)?)", re.IGNORECASE)
 _UNITS_RE = re.compile(
-    r"(\d+)\s*(?:packs?|packets?|tiffins?|meals?|boxes?|pieces?|units?|bags?|jars?|bottles?|blouses?|items?|orders?|"
-    r"ప్యాకెట్లు|ప్యాక్|టిఫిన్లు|భోజనాలు|బ్యాగులు|పీసులు|"
+    r"(\d+)\s*(?:packs?|packets?|tiffins?|meals?|boxes?|pieces?|units?|bags?|jars?|bottles?|blouses?|items?|orders?|cups?|teas?|"
+    r"టీలు|కప్పులు|గ్లాసులు|ప్యాకెట్లు|ప్యాక్|టిఫిన్లు|భోజనాలు|బ్యాగులు|పీసులు|"
     r"पैकेट|पैक|टिफिन|थाली|बैग|पीस)",
     re.IGNORECASE,
 )
@@ -687,23 +693,34 @@ def _verify_business_option(
             return fallback
         if untrusted_text and (not _script_clean(value, lang) or _UNCHECKED_OUTCOME.search(value)):
             return fallback
-        return value.strip()[:cap]
+        clean = value.strip()
+        return clean if len(clean) <= cap else fallback
 
     unit_label = option_text("unit_label", pack.unit_label, 40)
     startup_cost = _safe_decimal(raw.get("startup_cost_inr"))
     # Do not approve a generative option with no cost or a negative cost.
     if startup_cost is None or startup_cost < ZERO:
         return None
-    price = _safe_decimal(raw.get("suggested_price_inr"), Decimal("100.00")) or Decimal("100.00")
-    unit_cost = _safe_decimal(raw.get("suggested_unit_cost_inr"), Decimal("55.00")) or Decimal("55.00")
-    if price <= ZERO:
-        price = Decimal("100.00")
-    if unit_cost < ZERO:
-        unit_cost = ZERO
+    # The model may omit a field. Unknown cost/price/quantity is not a
+    # ₹55/₹100/10-unit estimate; reject incomplete options. The separately
+    # labeled deterministic sample catalog supplies its own explicit inputs.
+    price = _safe_decimal(raw.get("suggested_price_inr"))
+    unit_cost = _safe_decimal(raw.get("suggested_unit_cost_inr"))
     try:
-        daily_units = max(1, int(raw.get("suggested_daily_units") or 10))
-    except Exception:
-        daily_units = 10
+        raw_units = raw.get("suggested_daily_units")
+        if isinstance(raw_units, bool):
+            return None
+        units_decimal = Decimal(str(raw_units))
+        if not units_decimal.is_finite() or units_decimal != units_decimal.to_integral_value():
+            return None
+        daily_units = int(units_decimal)
+    except (ArithmeticError, ValueError, TypeError):
+        return None
+    if (
+        price is None or price <= ZERO or unit_cost is None or unit_cost < ZERO
+        or (untrusted_text and unit_cost == ZERO) or not (1 <= daily_units <= 100000)
+    ):
+        return None
 
     savings, reserve, biz_limit = _safe_split_for_budget(
         total_savings_hint, minimum_reserve=minimum_reserve, spending_cap=spending_cap)
@@ -772,28 +789,58 @@ def _verify_business_option(
 
 # Accept only amounts explicitly associated with savings/reserve, not every
 # large number in the utterance (which may be a postal PIN, price or turnover).
-_SAVINGS_CUE = r"(?:\b(?:total\s+)?savings\b|\bsaved\b|పొదుపు|మొత్తం\s+పొదుపు|बचत|जमा\s+पूंजी)"
-_MONEY_AMOUNT = r"([0-9]{1,12}(?:,[0-9]{1,3})*(?:\.[0-9]{1,2})?)(?![0-9.,])"
-_SAVINGS_FORWARD = re.compile(_SAVINGS_CUE + r"\s*(?:is|of|are|:|=|ఉన్నది|है)?\s*(?:₹|rs\.?|inr)?\s*" + _MONEY_AMOUNT, re.I)
-_SAVINGS_BACKWARD = re.compile(r"(?<![-\w.,])(?:₹|rs\.?|inr)?\s*" + _MONEY_AMOUNT + r"\s*(?:in\s+)?"+ _SAVINGS_CUE, re.I)
+# Amounts must be associated with a known money role; a postal PIN, price,
+# daily sales or an unscoped numeric mention cannot become savings.
+_SAVINGS_CUE = (
+    r"(?:\b(?:total\s+)?savings\b|\bsaved\b|పొదుపు|మొత్తం\s+పొదుపు|बचत|जमा\s+पूंजी)"
+)
+_POSSESSION_CUE = r"(?:నా\s+(?:దగ్గర|వద్ద|చేతిలో)|\b(?:naa?|nenu)\s+(?:daggara|vadda)\b|\bi have\b)"
+_CURRENCY_MARK = r"(?:₹|\brs\.?|\binr|రూ\.?)\s*"
+_RUPEE_WORD = r"(?:rupees?\b|rupayalu\b|rupayi\b|రూపాయలు|రూపాయల|రూపాయలు\s+ఉన్నాయి|रुपये|रुपए)"
+_NUMERAL = r"(?:\d+(?:,\d+)*(?:\.\d{1,2})?|" + TELUGU_WHOLE_PATTERN + r")"
+_EXPLICIT_MONEY = r"(?P<amount>" + _NUMERAL + r")(?![\d.,])"
+_SAVINGS_FORWARD = re.compile(
+    _SAVINGS_CUE + r"\s*(?:is|of|are|:|=|ఉన్నది|है)?\s*(?:" + _CURRENCY_MARK + r")?" + _EXPLICIT_MONEY,
+    re.I,
+)
+_SAVINGS_BACKWARD = re.compile(
+    r"(?<![-\w.,])(?:" + _CURRENCY_MARK + r")?" + _EXPLICIT_MONEY + r"\s*(?:in\s+)?" + _SAVINGS_CUE, re.I,
+)
+# Possession requires a currency marker/unit and a statement of funds. Do
+# not interpret "I have 5 buyers/5000 PIN" as a monetary fact.
+_POSSESSION_MONEY = (
+    re.compile(_POSSESSION_CUE + r"\s*" + _CURRENCY_MARK + _EXPLICIT_MONEY, re.I),
+    re.compile(_POSSESSION_CUE + r"\s*" + _EXPLICIT_MONEY + r"\s*" + _RUPEE_WORD, re.I),
+)
+
+
+def _exact_authored_money(token: str) -> Decimal | None:
+    value = exact_digit_rupees(token)
+    return value if value is not None else exact_telugu_whole_rupees(token)
 
 
 def _read_entered_savings(text: str) -> Decimal | None:
-    for pattern in (_SAVINGS_FORWARD, _SAVINGS_BACKWARD):
-        hit = pattern.search(text)
-        if hit is not None:
-            return _safe_decimal(hit.group(1))
-    return None
+    if has_invalid_digit_money_token(text):
+        return None
+    amounts = {
+        value
+        for pattern in (_SAVINGS_FORWARD, _SAVINGS_BACKWARD, *_POSSESSION_MONEY)
+        for hit in pattern.finditer(text)
+        if not re.match(r"\s*(?:రూపాయలు\s*)?(?:లేవు|లేదు|\b(?:ledu|levu|not available)\b)", text[hit.end():], re.I)
+        if (value := _exact_authored_money(hit.group("amount"))) is not None
+    }
+    # Distinct reported savings amounts need a new explicit confirmation.
+    return next(iter(amounts)) if len(amounts) == 1 else None
+
 
 _BUDGET_CUE = (
     r"(?:\b(?:business|startup|latest|revised|new|updated)?\s*budget\b|\bup\s+to\b"
-    r"|బడ్జెట్|పెట్టుబడి\s+పరిమితి|बजट|खर्च\s+की\s+सीमा)"
+    r"|బడ్జెట్|పెట్టుబడి(?:\s+పరిమితి)?|बजट|खर्च\s+की\s+सीमा)"
 )
 _BUDGET_MONEY = (
-    r"(?P<amount>\d{1,12}(?:,\d{2,3})*(?:\.\d{1,2})?)"
-    r"(?:\s*(?P<thousands>k|thousand|हज़ार|हजार|వేలు))?(?![\w.,])"
+    r"(?P<amount>" + _NUMERAL + r")"
+    r"(?:\s*(?P<thousands>k|thousand|हज़ार|हजार|వేలు|వేల))?(?![\w.,])"
 )
-_CURRENCY_MARK = r"(?:₹|\brs\.?|\binr)\s*"
 _BUDGET_PATTERNS = (
     re.compile(_BUDGET_CUE + r"\s*(?:is|of|to|:|=|है)?\s*(?:" + _CURRENCY_MARK + r")?" + _BUDGET_MONEY, re.I),
     re.compile(r"(?:\bwith\s+|\b(?:now|latest|revised|updated)\s*[:=]?\s*|^\s*)" + _CURRENCY_MARK + _BUDGET_MONEY, re.I),
@@ -805,18 +852,28 @@ _LEGACY_ONBOARDING_AMOUNTS = (Decimal("10000"), Decimal("6000"), Decimal("4000")
 
 
 def _read_entered_budget(text: str) -> Decimal | None:
+    if has_invalid_digit_money_token(text):
+        return None
     candidates: list[tuple[int, Decimal]] = []
     for pattern in _BUDGET_PATTERNS:
         for hit in pattern.finditer(text):
-            value = _safe_decimal(hit.group("amount"))
+            value = _exact_authored_money(hit.group("amount"))
             if value is None:
                 continue
             if hit.group("thousands"):
+                if exact_digit_rupees(hit.group("amount")) is None:
+                    continue  # do not multiply a spelled scale twice
                 value = quantize_inr(value * Decimal(1000))
-            # A bare six-digit utterance is a postal PIN, not a budget.
+                if value > Decimal("100000000"):
+                    continue
             if pattern is _BUDGET_PATTERNS[-1] and not hit.group("thousands") and safe_pincode(hit.group("amount")):
                 continue
             candidates.append((hit.start("amount"), value))
+    # Existing explicitly revised cap behavior is retained. Without a
+    # revision cue contradictory amounts hold rather than picking a number.
+    values = {value for _, value in candidates}
+    if len(values) > 1 and not re.search(r"\b(?:now|latest|revised|updated|new)\b|మార్చు|ఇప్పుడు|अब|बदला", text, re.I):
+        return None
     return max(candidates, key=lambda x: x[0])[1] if candidates else None
 
 
@@ -1130,33 +1187,27 @@ def _deterministic_business_options(
 
 
 def _parse_deterministic_profit_inputs(message: str) -> tuple[Decimal, Decimal, int] | None:
-    units_m = _UNITS_RE.search(message)
-    price_m = _SELLING_PRICE_RE.search(message)
-    cost_m = _COST_PRICE_RE.search(message)
-    if units_m and price_m and cost_m:
-        return (
-            _safe_decimal(price_m.group(1), Decimal("0")) or Decimal("0"),
-            _safe_decimal(cost_m.group(1), Decimal("0")) or Decimal("0"),
-            max(1, int(units_m.group(1))),
-        )
-    # Fallback when user says "15 packs 100 cost 60" or 3 clear numbers with profit cue
-    if any(k in message.lower() or k in message for k in ("profit", "margin", "earn", "లాభం", "సంపాదన", "मुनाफा", "फायदा", "कमाई", "cost", "ఖర్చు", "लागत")):
-        nums = [_safe_decimal(m.group(1)) for m in _NUMBER_TOKEN_RE.finditer(message)]
-        clean_nums = [n for n in nums if n is not None and n > ZERO]
-        if units_m and len(clean_nums) >= 2:
-            units = max(1, int(units_m.group(1)))
-            rest = [n for n in clean_nums if n != Decimal(units)]
-            if len(rest) >= 2:
-                return rest[0], rest[1], units
-        if len(clean_nums) >= 3:
-            # Heuristic: smallest likely units if <= 200 and no explicit ₹
-            if units_m:
-                u = max(1, int(units_m.group(1)))
-                rest = [n for n in clean_nums if n != Decimal(u)]
-                if len(rest) >= 2:
-                    return rest[0], rest[1], u
-            return clean_nums[1], clean_nums[2], max(1, int(clean_nums[0]))
-    return None
+    if has_invalid_digit_money_token(message):
+        return None
+    quantities = list(_UNITS_RE.finditer(message))
+    prices = list(_SELLING_PRICE_RE.finditer(message))
+    costs = list(_COST_PRICE_RE.finditer(message))
+    if len(quantities) != 1 or len(costs) != 1 or len(prices) > 1:
+        return None
+    qty = quantities[0]
+    units = exact_digit_rupees(qty.group(1))
+    cost = exact_digit_rupees(costs[0].group(1))
+    if prices:
+        price = exact_digit_rupees(prices[0].group(1))
+    else:
+        # "15 packs ₹100, cost ₹60" binds an explicit currency price
+        # immediately after the quantity and item; no arbitrary numeric roles.
+        direct = re.match(r"\s*₹\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)(?![\d.,])", message[qty.end():])
+        price = exact_digit_rupees(direct.group(1)) if direct else None
+    if (units is None or not 1 <= units <= 100000 or units != units.to_integral_value()
+            or price is None or price <= ZERO or cost is None or cost < ZERO):
+        return None
+    return price, cost, int(units)
 
 
 _TEACH_SKILL = re.compile(r"\b(?:teach|tutor|teaching)\b|పాఠాలు|చదువు చెప్ప|లెక్కలు చెప్ప|బోధి|पढ़ा सक|पढ़ाती|पढ़ाता|गणित सिखा", re.I)
@@ -1167,6 +1218,8 @@ def _extract_flexible_money_drafts(
     category: str,
     lang: str,
 ) -> list[dict[str, Any]]:
+    if has_invalid_digit_money_token(message):
+        return []
     if (reported := reported_transactions(message)) is not None:
         return reported[0]
     # 1. Reuse existing compiler extractor for mixed/compound transactions
@@ -1324,8 +1377,8 @@ def _build_money_draft_proposals(
 
 _START_BUSINESS_INTENT_RE = re.compile(
     r"\b(?:start|open|launch)\s+(?:a\s+|my\s+|own\s+|with\s+)?"
-    r"(?:business|mushroom|tuition|tiffin|food|tailor(?:ing)?|shop|trading)"
-    r"|\bhelp\s+me\s+start\b|వ్యాపారం\s+మొదలు|बिज़?नेस\s+शुरू|कारोबार\s+शुरू", re.I
+    r"(?:business|mushroom|tuition|tiffin|food|tailor(?:ing)?|shop|trading|tea\s+stall)"
+    r"|\bhelp\s+me\s+start\b|వ్యాపారం\s+మొదలు|టీ\s*(?:స్టాల్|దుకాణం)\s*(?:పెట్ట|మొదలు|ప్రారంభించ)|\btea\s+stall\s+(?:pettali|pettalanukuntunnaanu|pettalanukuntunnanu)\b|बिज़?नेस\s+शुरू|कारोबार\s+शुरू", re.I
 )
 _OFFICE_CUE_RE = re.compile(
     r"\b(nearest\s+office|local\s+office|where\s+to\s+go|office\s+address|dic\b|csc\b|"
@@ -2135,7 +2188,9 @@ async def run_cofounder_turn(
                     verified_opts.append(verified)
             raw_title = llm_data.get("proposal_title")
             if verified_opts and _script_clean(raw_title, lang):
-                p_title = raw_title.strip()[:120]
+                candidate = raw_title.strip()
+                if len(candidate) <= 120:
+                    p_title = candidate
         if not verified_opts:
             idea_message = clean_msg
             if entered_cap is not None and last_answer and last_answer.intent == "explore_business":
@@ -2180,6 +2235,13 @@ async def run_cofounder_turn(
                 "పొదుపు నుంచి ఇంటి డబ్బు పక్కన పెట్టాక సరిపోయే వ్యాపారాలు కింద ఉన్నాయి.",
                 "घर का पैसा अलग रखने के बाद बजट में आने वाले विकल्प नीचे हैं।",
                 "These options fit within the amount available after protecting household funds.")
+        estimate_note = _pick(
+            lang,
+            "ధరలు, అమ్మకాలు, లాభం కేవలం ఊహా లెక్కలు; నిజమైన ఖర్చు లేదా గిరాకీ ఇంకా నిర్ధారించలేదు.",
+            "दाम, बिक्री और मुनाफ़ा केवल उदाहरण हैं; असली लागत या माँग जाँची नहीं गई।",
+            "Prices, sales and profit are hypothetical examples; actual costs and demand are not confirmed.",
+        )
+        reply = f"{reply} {estimate_note}"
         proposal = CoFounderProposal(
             proposal_id=proposal_id, intent="explore_business", title=p_title,
             summary=reply, can_approve=can_approve, business_options=verified_opts,
@@ -2335,18 +2397,10 @@ async def run_cofounder_turn(
     elif intent == "plan_profit":
         parsed_pi = (llm_data.get("profit_inputs") if llm_data else None) or {}
         det_pi = _parse_deterministic_profit_inputs(clean_msg)
-        price = _safe_decimal(parsed_pi.get("selling_price_per_unit_inr"))
-        cost = _safe_decimal(parsed_pi.get("unit_cost_inr"))
-        units = None
-        if parsed_pi.get("units_per_day"):
-            try:
-                units = max(1, int(parsed_pi["units_per_day"]))
-            except Exception:
-                units = None
-        if (price is None or price <= ZERO or cost is None or units is None) and det_pi is not None:
-            price, cost, units = det_pi
+        # Model guesses do not establish input values. The canonical tool
+        # receipts or locally explicit authored roles are the only authority.
+        price, cost, units = det_pi or (None, None, None)
         if _tool_intent == "plan_profit":
-            # A PIN, budget or model's guessed numbers are not unit economics.
             price, cost, units = _verified_profit or (None, None, None)
         if price is None or price <= ZERO or cost is None or units is None:
             # Never fabricate math inputs!
@@ -2392,7 +2446,7 @@ async def run_cofounder_turn(
                 lang=lang,
                 candidate_llm_text=str(llm_data.get("assistant_reply")) if llm_data and lang == "en" else None,
             )
-            reply = profit_plan.explanation
+            reply = _pick(lang, "లాభం లెక్కించే ముందు మీ ధర, ఒక్కో వస్తువు ఖర్చు, సంఖ్య, రోజువారీ ఖర్చు, పని గంటలు, వృథా శాతం చూసి నిర్ధారించండి.", "मुनाफ़ा रखने से पहले अपना दाम, प्रति इकाई लागत, संख्या, रोज़ का खर्च, काम के घंटे और बर्बादी जाँचें।", "Review your price, unit cost, units, daily costs, hours and waste before keeping this profit estimate.")
             proposal = CoFounderProposal(
                 proposal_id=proposal_id,
                 intent="plan_profit",

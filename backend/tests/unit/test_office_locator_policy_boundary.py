@@ -70,3 +70,21 @@ async def test_keeps_unknown_phones_unknown_and_search_available(pin, monkeypatc
     monkeypatch.setattr(router, "_lookup_india_post", offline)
     loc = await router.resolve_pincode_offices(pincode=pin, language_code="en")
     assert all(not o.phone and o.google_maps_url.startswith("https://") for o in loc.offices)
+
+
+@pytest.mark.parametrize("lang", ["en", "te", "hi"])
+async def test_kurnool_offline_pin_is_candidate_only_with_official_city_and_district_sources(monkeypatch, lang):
+    async def offline(_):
+        return None
+
+    monkeypatch.setattr(router, "_lookup_india_post", offline)
+    loc = await router.resolve_pincode_offices(pincode="518001", language_code=lang)
+    assert loc.source == "postal_prefix_fallback"
+    assert loc.candidate_only and loc.area_classification == "unknown"
+    assert loc.catchment_disambiguation_required
+    assert loc.jurisdiction_warning_code == "KURNOOL_CITY_MANDAL_BOUNDARY"
+    offices = {o.office_type: o for o in loc.offices}
+    assert offices["dic"].portal_url == "https://kurnool.ap.gov.in/industries/"
+    assert offices["municipal"].portal_url == "https://kurnool.cdma.ap.gov.in/ulbprofile/kurnool/services/"
+    assert all(not o.phone and o.google_maps_url.startswith("https://") for o in loc.offices)
+    assert "518001" not in router.CURATED_PINCODES
