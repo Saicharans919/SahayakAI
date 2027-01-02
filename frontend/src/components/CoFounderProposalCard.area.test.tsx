@@ -4,8 +4,8 @@ import { CoFounderProposalCard } from "./CoFounderProposalCard";
 import type { CoFounderOfficeLocatorProposal } from "../api/client";
 import { getTranslations } from "../i18n";
 
-// Model extra/malformed JSON independently from the older shared client type.
-type LocatorWirePatch = Partial<CoFounderOfficeLocatorProposal> & {
+// Model malformed network JSON independently from its typed client representation.
+type LocatorWirePatch = Partial<Omit<CoFounderOfficeLocatorProposal,"area_classification"|"candidate_only">> & {
   area_classification?: unknown;
   candidate_only?: unknown;
 };
@@ -38,14 +38,14 @@ describe("retained office locator source/area distinction",()=>{
   it.each((["en","te","hi"] as const).flatMap(language=>scenarios.map(s=>({language,...s}))))(
     "$language: $label",
     ({language,patch,classification})=>{
-      const loc:CoFounderOfficeLocatorProposal = {
+      const base:CoFounderOfficeLocatorProposal = {
         pincode:"500020",locality:"Example place",district:"Example district",state:"Example state",
         source:"curated_verified",area_type:"metro",gst_threshold_note:"",area_guidance:"Confirm the work address before travel.",
         catchment_disambiguation_required:true,catchment_boundary_note:"Confirm ward and district separately.",
         offices:[{office_type:"dic",role_label:"DIC",name:"Example industrial office",address:"Example office address",phone:"",google_maps_url:"https://www.google.com/maps/search/?api=1&query=Example",portal_url:"https://example.gov.in/",purpose_match:"Ask about your work area."}],
         official_portals:[],documents_to_carry:[],counter_script:"",
-        ...patch,
       };
+      const loc = {...base,...patch} as unknown as CoFounderOfficeLocatorProposal;
       const actions={onApproveBusiness:vi.fn(),onApproveProfit:vi.fn(),onApproveMoney:vi.fn(),onCancel:vi.fn(),onOpenBillScanner:vi.fn(),onOpenMyBusiness:vi.fn(),onQuickReply:vi.fn()};
       const proposal={proposal_id:"office",intent:"locate_office" as const,can_approve:false,title:"Find offices",summary:"Confirm address",office_locator:loc};
       const before=JSON.stringify(proposal);

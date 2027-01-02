@@ -144,6 +144,7 @@ export function MyBusinessView({
   const mb = t.myBusiness;
   const [arrival]=useState(()=>({destination:initialReceipt?.()??null,scope:receiptScope}));
   const receipt=arrival.scope===receiptScope?arrival.destination:null;
+  const session = useSession();
   const focused=focusedTask!==undefined;
   const w=authTestTaskCopy(language==="te"||language==="hi"?language:"en");
   const [testTask,setTestTask]=useState<AuthTestTask>(focusedTask??"plan");
@@ -191,7 +192,6 @@ export function MyBusinessView({
   const authoritativeCaseProfile=canonicalOwnerProfile||legacyDurableCaseProfile;
   const plan=authoritativeCaseProfile?null:legacyPlan;
   const visibleProfitChecks=[...savedState.profitChecks.filter(row=>profitBelongsToPlan(row,plan)).slice(0,3),...savedState.profitChecks.filter(row=>!profitBelongsToPlan(row,plan)).slice(0,3)];
-  const session = useSession();
   const handoff=useContext(AuthTestPlanContext);
   const selectedHandoff=handoff?.selected;
   const [operatingReturn,setOperatingReturn]=useState<null|WorkspaceCase&{businessCategory:string;workAreaLabel:string|null;target:WorkspaceTask;linkedOrder?:WorkspaceOrder;owner:string;generation:number;language:Language}>(null);

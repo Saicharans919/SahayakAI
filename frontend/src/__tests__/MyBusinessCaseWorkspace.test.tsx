@@ -171,7 +171,7 @@ test("canonical owner keeps old worksheet separate and sends deliberate planning
  },60000);
  test("legacy approved receipt selects exact durable case and does not display duplicate local worksheet",async()=>{
  const f=await setup({focused:false,ordinaryOwner:true,linkedLegacy:true,separatePlan:true});
- expect(await screen.findByTestId("venture-case-selected")).toContainText("Test primary business");
+ expect(await screen.findByTestId("venture-case-selected")).toHaveTextContent("Test primary business");
  expect(screen.queryByTestId("approved-business-plan-card")).toBeNull();
  expect(screen.queryByTestId("canonical-legacy-worksheet-note")).toBeNull();
  expect(f.writes).not.toHaveBeenCalled();

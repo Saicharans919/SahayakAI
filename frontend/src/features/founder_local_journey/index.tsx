@@ -545,7 +545,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   }
   function availableTime() {
     const raw=state.numbers.availableMinutes;
-    const parsed=raw?exactNumber(raw,"rupees"):null;
+    const parsed=raw&&(raw.locale==="en"||raw.locale==="te"||raw.locale==="hi")
+      ?exactNumber({text:raw.text,locale:raw.locale},"rupees"):null;
     const minutes=parsed?.status==="ok"?parsed.value/100:null;
     const w=noviceIntakeCopy[locale];
     return <div className="space-y-2" data-testid={name("hours-first")}>

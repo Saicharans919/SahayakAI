@@ -689,7 +689,8 @@ function LegacyCoFounderWorkspace({
       );
       if (!mounted.current||id!==generation.current)return;
       const total=canonicalSetupPaise(res.total_savings_inr),reserve=canonicalSetupPaise(res.household_reserve_inr),limit=canonicalSetupPaise(res.business_limit_inr);
-      if(!res.applied||res.apply_type!=="business_setup"||!applyMatchesScope(res.persisted_remotely,!!authToken&&!practiceMode)||total===null||reserve===null||limit===null||total!==requestedTotal||reserve!==requestedReserve||limit!==requestedTotal-requestedReserve)throw new Error("Unverified plan receipt");
+      // An existing authoritative cap may reduce, never increase, the reviewed money left after home expenses.
+      if(!res.applied||res.apply_type!=="business_setup"||!applyMatchesScope(res.persisted_remotely,!!authToken&&!practiceMode)||total===null||reserve===null||limit===null||total!==requestedTotal||reserve!==requestedReserve||limit>requestedTotal-requestedReserve)throw new Error("Unverified plan receipt");
       const ventureId=res.venture_id;
       if(durableBusinessSetup&&(typeof ventureId!=="string"||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(ventureId)||res.venture_case_revision!==1))throw new Error("Missing durable business receipt");
       if(!durableBusinessSetup&&ventureId)throw new Error("Unexpected durable business receipt");

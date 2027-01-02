@@ -138,13 +138,17 @@ it("keeps checked state and hours through successful first and second turns desp
 
 it.each([
  {name:"exact",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:true},
+ {name:"lower authoritative limit",total:"5000.00",reserve:"3000.00",limit:"1500.00",accepted:true},
+ {name:"zero authoritative limit",total:"5000.00",reserve:"3000.00",limit:"0.00",accepted:true},
  {name:"missing durable case",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
  {name:"wrong case revision",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
  {name:"missing total",total:undefined,reserve:"3000.00",limit:"2000.00",accepted:false},
  {name:"missing reserve",total:"5000.00",reserve:undefined,limit:"2000.00",accepted:false},
  {name:"wrong total",total:"6000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
  {name:"wrong reserve",total:"5000.00",reserve:"2000.00",limit:"2000.00",accepted:false},
- {name:"wrong limit",total:"5000.00",reserve:"3000.00",limit:"5000.00",accepted:false},
+ {name:"higher unsafe limit",total:"5000.00",reserve:"3000.00",limit:"5000.00",accepted:false},
+ {name:"missing limit",total:"5000.00",reserve:"3000.00",limit:undefined,accepted:false},
+ {name:"negative limit",total:"5000.00",reserve:"3000.00",limit:"-1.00",accepted:false},
  {name:"noncanonical limit",total:"5000.00",reserve:"3000.00",limit:"2e3",accepted:false},
 ])("admits business setup receipt only when exact founder money is echoed ($name)",async({name,total,reserve,limit,accepted})=>{
  const idea={turn_id:"tea-plan",intent:"explore_business",workflow_stage:"S1_IDEA_SETUP",assistant_reply:"Check tea demand first.",spoken_reply:"Check tea demand first.",next_suggestions:[],proposal:{proposal_id:"tea-setup",intent:"explore_business",title:"Tea stall plan",summary:"Check tea demand first.",can_approve:true,business_options:[{option_id:"tea",title:"Tea stall",why_it_fits:"Check nearby buyers",business_category:"food",economic_archetype:"make_to_order",unit_label:"cup",startup_cost_inr:"1000.00",expected_daily_profit_min_inr:"0",expected_daily_profit_max_inr:"0",recommended_business_budget_inr:"4000.00",recommended_home_reserve_inr:"6000.00",recommended_total_savings_inr:"10000.00",suggested_daily_units:1,suggested_price_inr:"1",suggested_unit_cost_inr:"1",first_three_steps:["Ask nearby buyers"],schemes:[]}],schemes:[],clarify_options:[],money_drafts:[]}};
@@ -156,7 +160,7 @@ it.each([
  if(q("proposal-edit-toggle"))click("proposal-edit-toggle");else{expect(g("proposal-edit-savings")).toHaveValue("");expect(g("proposal-edit-reserve")).toHaveValue("");expect(g("proposal-approve-btn")).toBeDisabled()}
  expect(g("proposal-edit-savings")).toBeVisible();field("proposal-edit-biz-name","My tea stall");field("proposal-edit-savings","5000");field("proposal-edit-reserve","3000");click("proposal-approve-btn");
  await waitFor(()=>expect(apply).toHaveBeenCalledTimes(1));expect(apply.mock.calls[0]![0].business_setup).toMatchObject({total_savings_inr:"5000",household_reserve_inr:"3000",venture_operation_id:expect.stringMatching(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i)});
- if(accepted){await screen.findByTestId("proposal-saved-badge");expect(approved).toHaveBeenCalledOnce();expect(approved).toHaveBeenCalledWith(expect.objectContaining({totalSavingsInr:5000,householdReserveInr:3000,businessLimitInr:2000,ventureId:"a1000000-0000-4000-8000-000000000099"}),"remote");}
+ if(accepted){await screen.findByTestId("proposal-saved-badge");expect(approved).toHaveBeenCalledOnce();expect(approved).toHaveBeenCalledWith(expect.objectContaining({totalSavingsInr:5000,householdReserveInr:3000,businessLimitInr:Number(limit),ventureId:"a1000000-0000-4000-8000-000000000099"}),"remote");}
  else{await screen.findByTestId("proposal-save-unknown");expect(approved).not.toHaveBeenCalled();expect(q("proposal-approve-btn")).toBeNull();expect(q("proposal-saved-badge")).toBeNull();}
 });
 
