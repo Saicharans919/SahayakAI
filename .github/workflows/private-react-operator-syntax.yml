@@ -1,0 +1,36 @@
+name: Private React operator syntax only (no provider or execution)
+on:
+  push:
+    branches: ["qa/jan2-private-react-operator-check-*"]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse exact operator Python source without importing or running
+        shell: bash
+        run: |
+          python - <<'PY'
+          import ast,pathlib
+          paths = [
+            "backend/scripts/prove_cloud_kitchen_owner_react.py",
+            "backend/scripts/private_normal_owner_relay_policy.py",
+            "backend/scripts/private_normal_owner_serial_relay.py",
+            "backend/scripts/private_normal_owner_canonical_adapter.py",
+            "backend/scripts/prove_cloud_kitchen_owner.py",
+            "backend/scripts/verify_real_founder_backend.py",
+          ]
+          for path in paths:
+            ast.parse(pathlib.Path(path).read_text(encoding="utf-8"),filename=path)
+          print("Six exact Python files AST PASS; no imports, operator invocation or provider calls")
+          PY
+      - name: Parse two exact Node child files without execution
+        run: |
+          node --check frontend/scripts/private-normal-owner-react-relay.cjs
+          node --check frontend/scripts/private-normal-owner-react-child.cjs
+          echo "Two exact Node files grammar PASS"
