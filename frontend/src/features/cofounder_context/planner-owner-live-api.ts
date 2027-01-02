@@ -3,8 +3,9 @@ import type {components} from "../../api/schema";
 import {hasAmbiguousNumericToken} from "../../voice/amounts";
 import {redactFounderText} from "./founder-text-redaction";
 import {admitPlannerTurn,plannerTurnDisplaySafe,type PlannerCaseRef,type PlannerLocale,type PlannerRequest,type PlannerTurn} from "./planner-ui-contract";
-import {admitOwnerLivePlannerCase,admitOwnerContractPlannerCase,admitPlannerSave,admitsReviewedEdit,samePlannerRef,type PlannerCaseView,type PlannerEdit,type PlannerSave,type PlannerSaveProof} from "./planner-local-api";
+import {admitOwnerLivePlannerCase,admitOwnerContractPlannerCase,admitPlannerSave,samePlannerRef,type PlannerCaseView,type PlannerEdit,type PlannerSave,type PlannerSaveProof} from "./planner-local-api";
 import {admitCashRequest,type PlannerCashRequest} from "./planner-dated-cash";
+import {admitOwnerCashBasis,admitOwnerReviewedEdit,ownerCashBodyAllowed,touchesOwnerCash,type OwnerCashBasis} from "./owner-planner-cash-review";
 import {createOwnerTransport,createOwnerContractTestTransport,ownerLiveProfileEnabled,ownerContractTestProfileEnabled,OwnerPlannerHold,ownerObject,ownerUUID,ownerToken,ownerPositive,type OwnerScope} from "./planner-owner-live-transport";
 export {OwnerPlannerHold};
 type S=components["schemas"];
@@ -12,7 +13,7 @@ export type FounderPlannerSavedCaseListResponse=S["FounderPlannerSavedCaseListRe
 export type FounderPlannerResumeRequest=S["FounderPlannerResumeRequest"];
 export type FounderManagementTransitionRequest=S["FounderManagementTransitionRequest"];
 export type FounderManagementTransitionResponse=S["FounderManagementTransitionResponse"];
-export type OwnerLiveCaseProjection=PlannerCaseView&Readonly<{savedVentureRevision:number|null;savedPlanRevision:number|null}>;
+export type OwnerLiveCaseProjection=PlannerCaseView&Readonly<{savedVentureRevision:number|null;savedPlanRevision:number|null;ownerCashBasis?:OwnerCashBasis|null}>;
 interface OwnerPortBase {
  readonly owner_id:string;readonly session_generation:number;readonly snapshot_day:string;
  isCurrent:()=>boolean;retire:()=>void;
@@ -127,7 +128,7 @@ function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
      if(!row||row.venture_case_revision!==ventureRevision)return fail("stale");
      savedPlanRevision=row.saved_plan_revision;
    }
-   return Object.freeze({...view,savedVentureRevision:ventureRevision,savedPlanRevision});
+   return Object.freeze({...view,savedVentureRevision:ventureRevision,savedPlanRevision,ownerCashBasis:admitOwnerCashBasis(raw,view)});
  }
  async function readCase(id:string,signal:AbortSignal,expectedLocale?:PlannerLocale){
    return wire.checked(signal,{consent:false,writes:false},async(_csrf,locale)=>{
@@ -157,8 +158,9 @@ function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
    return wire.checked(signal,{consent:false,writes:false},async(csrf)=>{
      // A review belongs to the displayed authoritative turn, even if the UI language has changed.
      if(last!==prior)return fail("stale");
+     if(touchesOwnerCash(payload)&&!ownerCashBodyAllowed(payload,prior))return fail("authority");
      const after=await project(await wire.json(casePath(id)+"/edit",signal,payload,csrf,payload.locale),payload.locale,signal,undefined,resumed);
-     if(!admitsReviewedEdit(prior,after,payload)||after.savedVentureRevision!==prior.savedVentureRevision)return fail("uncertain");
+     if(!admitOwnerReviewedEdit(prior,after,payload)||after.savedVentureRevision!==prior.savedVentureRevision)return fail("uncertain");
      last=after;return after;
    });
  }
