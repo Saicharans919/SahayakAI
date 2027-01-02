@@ -7,6 +7,7 @@ import {CoFounderWorkspace, coFounderHistory, type CoFounderTurnEntry} from "../
 import {getTranslations, type Language} from "../i18n";
 import {audioController} from "../voice/audioController";
 import {CoFounderProposalCard} from "./CoFounderProposalCard";
+import {retainedBusinessNarrative} from "../features/cofounder_context/retainedPolicyView";
 
 const langs = ["en", "te", "hi"] as const;
 const privateClaim = "LEGACY_GRANT pay a fee and apply for MUDRA now";
@@ -104,4 +105,26 @@ it.each(langs)("keeps the intact business-check sentence of a mixed tea-stall re
  expect(screen.getByTestId("proposal-option-0")).toHaveTextContent(title);expect(document.body).not.toHaveTextContent(privateClaim);expect(screen.queryByTestId("next-suggestion-0")).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:getTranslations(language).repeatAudio}));expect(listen).toHaveBeenCalledWith(actual+" "+warning,expect.any(Object));expect(caption).toHaveBeenCalledWith(actual+" "+warning);
  expect(coFounderHistory([item])).toEqual([{role:"user",text:"Paper example"},{role:"assistant",text:actual,intent:"explore_business",stage:"S1_IDEA_SETUP"}]);
+});
+
+
+it.each([
+ "Consider a tea business that could earn ₹5000 daily.",
+ "Check the tea business where demand is guaranteed.",
+ "Check your tea business for sarkari yojana.",
+ "Ask buyers which business has appu manjoori.",
+ "మీ టీ వ్యాపారంలో లాభం తప్పకుండా వస్తుందో చూడండి.",
+ "चाय के कारोबार में पक्की कमाई के बारे में सोचें।",
+ "Ask customers and pay for a new tea stall.",
+])("holds unsupported claims even with a business-check cue: %s",claim=>{
+ const p={...base,intent:"clarify",title:"Business question",summary:"Check with a buyer",schemes:[],can_approve:false} as CoFounderProposal;
+ const item=entry(p);item.extraProposals=[base];item.turn={...item.turn,assistant_reply:claim,spoken_reply:claim};
+ expect(retainedBusinessNarrative(item.turn,item.extraProposals)).toBeNull();
+ expect(coFounderHistory([item])).toEqual([{role:"user",text:"Paper example"}]);
+});
+
+it("keeps a standalone no-spend buyer check, not its following purchase directive",()=>{
+ const p={...base,intent:"clarify",title:"Business question",summary:"Check with a buyer",schemes:[],can_approve:false} as CoFounderProposal;
+ const item=entry(p);item.extraProposals=[base];item.turn={...item.turn,assistant_reply:"Ask nearby buyers about tea before you spend. Check the market and buy a cart."};
+ expect(retainedBusinessNarrative(item.turn,item.extraProposals)).toBe("Ask nearby buyers about tea before you spend.");
 });
