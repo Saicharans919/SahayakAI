@@ -149,7 +149,10 @@ it.each([
  vi.spyOn(apiClient,"coFounderStream").mockResolvedValue({turn:idea,proposals:[idea.proposal],founder_case:null,error:null} as never);
  const apply=vi.spyOn(apiClient,"coFounderApply").mockResolvedValue({applied:true,apply_type:"business_setup",persisted_remotely:true,total_savings_inr:total,household_reserve_inr:reserve,business_limit_inr:limit,message:"Saved",capital_reserve_warning:false,over_limit_by_inr:"0.00"} as never);
  const approved=vi.fn();render(<Host onBusinessApproved={approved}/>);confirm("4");field("cofounder-text-input","I want a tea stall in Kurnool.");click("cofounder-send-btn");
- await screen.findByTestId("proposal-card-explore_business");click("proposal-edit-toggle");field("proposal-edit-biz-name","My tea stall");field("proposal-edit-savings","5000");field("proposal-edit-reserve","3000");click("proposal-approve-btn");
+ await screen.findByTestId("proposal-card-explore_business");
+ // The integrated card has mandatory inputs; the isolated pre-card fixture still requires opening its disclosure.
+ if(q("proposal-edit-toggle"))click("proposal-edit-toggle");else{expect(g("proposal-edit-savings")).toHaveValue("");expect(g("proposal-edit-reserve")).toHaveValue("");expect(g("proposal-approve-btn")).toBeDisabled()}
+ expect(g("proposal-edit-savings")).toBeVisible();field("proposal-edit-biz-name","My tea stall");field("proposal-edit-savings","5000");field("proposal-edit-reserve","3000");click("proposal-approve-btn");
  await waitFor(()=>expect(apply).toHaveBeenCalledTimes(1));expect(apply.mock.calls[0]![0].business_setup).toMatchObject({total_savings_inr:"5000",household_reserve_inr:"3000"});
  if(accepted){await screen.findByTestId("proposal-saved-badge");expect(approved).toHaveBeenCalledOnce();expect(approved).toHaveBeenCalledWith(expect.objectContaining({totalSavingsInr:5000,householdReserveInr:3000,businessLimitInr:2000}),"remote");}
  else{await screen.findByTestId("proposal-save-unknown");expect(approved).not.toHaveBeenCalled();expect(q("proposal-approve-btn")).toBeNull();expect(q("proposal-saved-badge")).toBeNull();}
