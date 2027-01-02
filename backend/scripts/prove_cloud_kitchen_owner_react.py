@@ -28,6 +28,7 @@ LOCAL_SCRIPTS=("prove_cloud_kitchen_owner.py","private_normal_owner_relay_policy
 NODE_SCRIPT="frontend/scripts/private-normal-owner-react-relay.cjs"
 
 async def run_private_browser(runner, db, owned, env, private, target, report, *, mode):
+    require(mode=="provider-off","owner_actual_operator_entry_held")
     import httpx
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
