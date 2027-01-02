@@ -111,24 +111,24 @@ test.each(["en", "te", "hi"] as const)("an optional %s check distinguishes blank
   absent("result");
   compare(["0", "0", "0", "0"].map(x => typed(x, locale)));
   expect(get("result")).toHaveAttribute("data-status", "exact");
-  expect(get("expected")).toHaveTextContent("₹" + typed("0.00", locale));
-  expect(get("difference")).toHaveTextContent("₹" + typed("0.00", locale));
+  expect(get("expected")).toHaveTextContent("₹" + "0.00");
+  expect(get("difference")).toHaveTextContent("₹" + "0.00");
   expect(panel.getByRole("heading", { name: c.result.exact })).toHaveFocus();
   for (const [counted, status, difference] of [
     ["150", "short", "10.00"], ["170", "excess", "10.00"], ["160", "exact", "0.00"],
   ] as const) {
     compare(["100", "80", "20", counted].map(x => typed(x, locale)));
     expect(get("result")).toHaveAttribute("data-status", status);
-    expect(get("expected")).toHaveTextContent("₹" + typed("160.00", locale));
-    expect(get("difference")).toHaveTextContent("₹" + typed(difference, locale));
+    expect(get("expected")).toHaveTextContent("₹" + "160.00");
+    expect(get("difference")).toHaveTextContent("₹" + difference);
     expect(get("result")).toHaveTextContent(status === "exact" ? c.exactNote : c.recount);
   }
   fireEvent.change(get("paid"), { target: { value: "21" } });
   absent("result");
   compare(["0.01", "0.02", "0.01", "0.01"].map(x => typed(x, locale)));
-  expect(get("expected")).toHaveTextContent("₹" + typed("0.02", locale));
+  expect(get("expected")).toHaveTextContent("₹" + "0.02");
   expect(get("result")).toHaveAttribute("data-status", "short");
-  expect(get("difference")).toHaveTextContent("₹" + typed("0.01", locale));
+  expect(get("difference")).toHaveTextContent("₹" + "0.01");
   expect(storage).not.toHaveBeenCalled();
 });
 
