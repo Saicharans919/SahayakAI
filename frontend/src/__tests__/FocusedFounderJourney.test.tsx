@@ -298,3 +298,45 @@ test("the disclosed own-idea editor stays editable when correcting all its text"
   expect(screen.queryByTestId(id("buyer-open"))).toBeNull();
   expect(screen.queryByTestId(id("step-next"))).toBeNull();
 });
+
+test.each(["en","te","hi"] as const)("Hide reprojects the unchanged reviewed buyer note but not old commands; an offer edit needs a fresh review before a paper-only next step (%s)",locale=>{
+  const {task,records,fetcher}=mount(locale),writes=vi.spyOn(Storage.prototype,"setItem");
+  click("mode-critique");write("offer","Fictional repair service");click("buyer-open");click("buyer-hypothesis");click("buyer-review");
+  const prior=getBuyerNote();
+  const old=retainedClick(el("no-spend-next"));click("amounts-visibility");old();
+  expect(screen.queryByTestId(id("buyer-result"))).toBeNull();
+  expect(screen.queryByTestId(id("no-spend-next"))).toBeNull();
+  click("amounts-visibility");old();expect(el("route")).toHaveAttribute("data-stage","offer");
+  expect(getBuyerNote()).toEqual(prior);expect(el("no-spend-next")).toBeVisible();
+  const beforeEdit=retainedClick(el("no-spend-next"));
+  write("offer","A different fictional repair service");beforeEdit();old();
+  expect(el("route")).toHaveAttribute("data-stage","offer");
+  expect(screen.queryByTestId(id("buyer-result"))).toBeNull();
+  expect(screen.queryByTestId(id("no-spend-next"))).toBeNull();
+  click("buyer-review");expect(el("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+  click("no-spend-next");expect(el("route")).toHaveAttribute("data-stage","review");
+  expect(el("focused-decision")).toHaveTextContent(focusedGuideCopy(locale).noSpend);
+  expect(screen.queryByTestId(id("businessCash"))).toBeNull();
+  for(const spy of [task,records,fetcher,writes])expect(spy).not.toHaveBeenCalled();
+  function getBuyerNote(){
+    const result=el("buyer-result");
+    return [result.getAttribute("data-basis"),result.getAttribute("data-check"),result.getAttribute("data-source-status"),result.textContent];
+  }
+});
+
+test("opening and closing a new idea comparison retires the earlier buyer revision, even when the original offer returns",()=>{
+  const {fetcher}=mount();
+  click("mode-discover");click("skill-cook");click("skill-idea-0");
+  click("buyer-open");click("buyer-hypothesis");click("buyer-review");
+  const previousOffer=(el("offer") as HTMLTextAreaElement).value;
+  const old=retainedClick(el("no-spend-next"));
+  (el("change-skills") as HTMLDetailsElement).open=true;
+  click("families-open");click("families-close");old();
+  expect(el("offer")).toHaveValue(previousOffer);expect(el("route")).toHaveAttribute("data-stage","offer");
+  expect(screen.queryByTestId(id("buyer-result"))).toBeNull();
+  expect(screen.queryByTestId(id("no-spend-next"))).toBeNull();
+  click("buyer-review");expect(el("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+  click("no-spend-next");expect(el("route")).toHaveAttribute("data-stage","review");
+  expect(el("focused-decision")).toHaveTextContent(focusedGuideCopy("en").noSpend);
+  expect(fetcher).not.toHaveBeenCalled();
+});

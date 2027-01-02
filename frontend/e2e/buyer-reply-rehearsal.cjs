@@ -24,7 +24,7 @@ async function run() {
   for (const key of Object.keys(process.env)) if (key.startsWith("VITE_")) delete process.env[key];
   Object.assign(process.env, {
     VITE_RENDER_AUTH_TEST: "true", VITE_RENDER_READ_ONLY_STAGING: "false",
-    VITE_USE_COOKIE_SESSION: "true", VITE_API_BASE_URL: "",
+    VITE_USE_COOKIE_SESSION: "true", VITE_API_BASE_URL: "", VITE_ENABLE_ORDER_LEDGER_UI: "true",
     VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API: "false", VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE: "false",
     VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE: "false", VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION: "false",
     VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE: "false", VITE_ENABLE_LOCAL_OPENING_VOICE: "false",
@@ -188,10 +188,26 @@ async function run() {
         return buttons.length === 4 && buttons.every(b => b.width >= 48 && b.height >= 48 && b.left >= -1 && b.right <= innerWidth + 1)
           && document.documentElement.scrollWidth <= innerWidth + 1;
       }), true, lang + ": keyboard controls fit 320px and meet touch targets");
-      await g("amounts-visibility").click(); await expect(g("reply-practice-result")).toHaveCount(0);
+      // Hide retires the rendered actions and the hypothetical reply practice,
+      // not the unchanged offer's founder-stated buyer note. On reveal the
+      // note (never demand evidence) may be displayed with a fresh paper CTA.
+      const reviewedNote = await g("buyer-result").innerText();
       await g("amounts-visibility").click();
-      await expect(g("no-spend-next")).toHaveCount(0); // old review retired by Hide
+      for(const id of ["reply-practice-result","reply-practice-toggle","buyer-result","no-spend-next"])await expect(g(id)).toHaveCount(0);
+      await g("amounts-visibility").click();
+      await expect(g("buyer-result")).toHaveText(reviewedNote);
+      await expect(g("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+      await expect(g("no-spend-next")).toBeVisible();
+      await expect(toggle).toHaveAttribute("aria-expanded","false");
+      await expect(g("reply-practice-result")).toHaveCount(0);
+      // A changed offer is a different buyer question: it must retire both
+      // the previous note and the current no-spend CTA until newly reviewed.
+      await g("offer").fill("A different fictional repair service");
+      await expect(g("buyer-result")).toHaveCount(0);
+      await expect(g("no-spend-next")).toHaveCount(0);
       await g("buyer-review").click();
+      await expect(g("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+      await expect(g("no-spend-next")).toBeVisible();
       await g("no-spend-next").click();
       await expect(g("route")).toHaveAttribute("data-stage","review");
       await expect(g("guided-continuation")).toBeVisible();
@@ -218,6 +234,7 @@ async function run() {
   }
   assert.equal(passed, 3);
   console.log("Isolated g2 buyer rehearsal: 3/3 real browser checks passed.");
+  await require("./owner-dashboard-navigation.cjs").checkOwnerDashboard(browser, origin, staticAsset);
 }
 
 (async () => {

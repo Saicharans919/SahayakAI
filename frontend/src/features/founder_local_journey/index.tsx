@@ -134,8 +134,15 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const earlyInquiry=focused&&showOfferIntake&&step===0&&
     (state.mode==="discover"||state.mode==="critique")&&!!state.fields.offer;
   const focusedStepTitle=step===0?(state.mode==="discover"?fc.skill:state.mode==="operate"?fc.operator:fc.offer):step===1?fc.time:fc.cost;
+  // A display-only Hide can preserve an unchanged founder note, but a
+  // different case revision (including opening/closing idea comparison) may
+  // not use the old review. Match the exact independent buyer dependencies.
+  const checkedBuyer=state.buyerCheck;
+  const currentBuyerCheck=checkedBuyer&&checkedBuyer.scope.caseRevision===state.revision&&
+    checkedBuyer.scope.intent===state.mode&&checkedBuyer.scope.activityRevision===state.buyerDependencies.activityRevision&&
+    checkedBuyer.scope.sellRevision===state.buyerDependencies.sellRevision&&checkedBuyer.scope.offerRevision===state.buyerDependencies.offerRevision?checkedBuyer:null;
   const directNoSpendAvailable=focused&&showOfferIntake&&step===0&&!!state.fields.offer&&!planningOpened&&
-    (state.mode==="operate"||!!state.buyerCheck)&&state.cashChoice!=="estimate"&&!state.issue&&
+    (state.mode==="operate"||!!currentBuyerCheck)&&state.cashChoice!=="estimate"&&!state.issue&&
     Object.values(state.numbers).every(value=>value===null||!value.text);
   const words=intakeWords(locale);
   const languageChange = languageSwitchCopy[locale];
@@ -841,9 +848,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {earlyInquiry?<section className="space-y-3" data-testid={name("early-buyer-inquiry")}>
         <p className="text-sm">{inquiryCopy.note}</p>
         {state.buyerBasis
-          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} earlySuggestion={state.mode==="discover"?state.focusedSuggestion:null} rehearseReply={state.audience==="adultPractice"&&requestedLocale===null} onAction={earlyBuyerAction}/>
+          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={currentBuyerCheck} earlySuggestion={state.mode==="discover"?state.focusedSuggestion:null} rehearseReply={state.audience==="adultPractice"&&requestedLocale===null} onAction={earlyBuyerAction}/>
           : <button type="button" ref={buyerPrimary} className={primary+" w-full"} data-testid={name("buyer-open")} aria-expanded={false} onClick={()=>earlyBuyerAction({type:"openBuyer"})}>{inquiryCopy.open}</button>}
-        {state.buyerCheck&&<p className="font-semibold" role="status">{inquiryCopy.stop}</p>}
+        {currentBuyerCheck&&<p className="font-semibold" role="status">{inquiryCopy.stop}</p>}
         {directNoSpendAvailable&&<button type="button" className={primary+" w-full"} data-testid={name("no-spend-next")} onClick={reviewWithoutMoney}>{conversation.startWithoutCosts}</button>}
         <p className="text-sm text-inkMuted" data-testid={name("optional-batch-tools")}>{conversation.costsLater}</p>
       </section>:focused?(!state.fields.offer?null:<details><summary>{fc.preSpend}</summary>{state.buyerBasis
