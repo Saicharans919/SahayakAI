@@ -19,7 +19,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from scripts.prove_cloud_kitchen_owner import ROOT, MODEL, CAP, FINANCIAL, Held, require, git_identity, safe_text, confirm
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/"backend"))
+from scripts.prove_cloud_kitchen_owner import MODEL, CAP, FINANCIAL, Held, require, git_identity, safe_text, confirm
 
 LOCAL_SCRIPTS=("prove_cloud_kitchen_owner.py","private_normal_owner_relay_policy.py",
                "private_normal_owner_serial_relay.py","private_normal_owner_canonical_adapter.py")
@@ -171,7 +173,6 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="sahayak-private-owner-react-") as tmp:
             private=Path(tmp).resolve(strict=True)
-            sys.path.insert(0,str(ROOT/"backend"))
             from scripts.demo_founder import stage
             stage(ROOT,private)
             for name in LOCAL_SCRIPTS:
