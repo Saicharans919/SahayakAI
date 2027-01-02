@@ -2,11 +2,11 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 vi.hoisted(()=>{vi.stubEnv("VITE_API_BASE_URL","")});
 import {COOKIE_SESSION_SENTINEL,setActiveCsrfToken,setClientAudienceMode,setCookieSessionModeForTest} from "../../api/client";
-import {createOwnerTransport,type OwnerScope} from "./planner-owner-live-transport";
+import {createOwnerTransport,createOwnerContractTestTransport,type OwnerScope} from "./planner-owner-live-transport";
 const A="a1000000-0000-4000-8000-000000000001",B="b1000000-0000-4000-8000-000000000002",CSRF="test-csrf";
 const baseScope:OwnerScope={ownerId:A,sessionGeneration:1,authToken:COOKIE_SESSION_SENTINEL,locale:()=>"en",isCurrent:()=>true,onOwnerMismatch:()=>{}};
 const sig=()=>new AbortController().signal;
-const flags={planner_enabled:true,live_model_enabled:true,real_founder_data_allowed:true,emergency_stop_egress:false,emergency_stop_writes:false,pinned_model:"gemini-3.5-flash-lite"};
+const flags={planner_enabled:true,live_model_enabled:true,real_founder_data_allowed:true,emergency_stop_egress:false,emergency_stop_writes:false,pinned_model:"gemini-3.5-flash-lite",real_calls_observed:0};
 const granted=(purpose:string)=>({purpose,status:"granted",policy_version:"2025-11-13",granted_at:"2026-12-31T00:00:00Z",withdrawn_at:null});
 function fixture(){let owner=A,epoch=1,adult=true,consent=true,serverFlags=flags,noStore=true;
  const fetcher=vi.fn(async (path:string,opts:RequestInit)=>{
@@ -24,12 +24,23 @@ function fixture(){let owner=A,epoch=1,adult=true,consent=true,serverFlags=flags
 }
 beforeEach(()=>{
  vi.stubEnv("MODE","authenticated-owner-planner");vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE","true");
- for(const name of ["VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API","VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE","VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION","VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE","VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE","VITE_RENDER_AUTH_TEST","VITE_RENDER_READ_ONLY_STAGING"])vi.stubEnv(name,"false");
+ for(const name of ["VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST","VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API","VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE","VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION","VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE","VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE","VITE_RENDER_AUTH_TEST","VITE_RENDER_READ_ONLY_STAGING"])vi.stubEnv(name,"false");
  setCookieSessionModeForTest(true);setClientAudienceMode("adult");setActiveCsrfToken(CSRF);
 });
 afterEach(()=>{setCookieSessionModeForTest(null);setClientAudienceMode(null);setActiveCsrfToken(null);vi.unstubAllEnvs();vi.unstubAllGlobals();});
 describe("owner transport authorization boundary (fixture-only network tests)",()=>{
  it("does not create normal production, private or hosted test transports",()=>{const f=fixture();vi.stubEnv("MODE","production");expect(createOwnerTransport(baseScope)).toBeNull();vi.stubEnv("MODE","authenticated-owner-planner");vi.stubEnv("VITE_RENDER_AUTH_TEST","true");expect(createOwnerTransport(baseScope)).toBeNull();expect(f.fetcher).not.toHaveBeenCalled()});
+ it("separates disposable ordinary-owner mock mode; cannot grant consent or reuse live gates",async()=>{
+   const f=fixture();vi.stubEnv("MODE","owner-planner-contract-test");vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST","true");
+   vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE","false");
+   expect(createOwnerTransport(baseScope)).toBeNull();
+   const p=createOwnerContractTestTransport(baseScope)!;expect(p).not.toBeNull();
+   await expect(p.checked(sig(),{consent:true,writes:false},async()=>null)).rejects.toMatchObject({kind:"authority"});
+   f.changeFlags({...flags,live_model_enabled:false,real_founder_data_allowed:false,real_calls_observed:0});
+   await expect(p.checked(sig(),{consent:true,writes:false},async()=>true)).resolves.toBe(true);
+   await expect(p.grantConsent(sig())).rejects.toMatchObject({kind:"authority"});
+   expect(f.fetcher.mock.calls.filter(([,opts])=>opts.method==="POST")).toHaveLength(0);
+ });
  it("one checked operation uses exact cookie and CSRF, no bearer/model override, no redirect or cache",async()=>{
  const f=fixture(),p=createOwnerTransport(baseScope)!;
  await p.checked(sig(),{consent:true,writes:false},async(csrf,locale)=>p.json("/v1/cofounder/planner/turn",sig(),{},csrf,locale));

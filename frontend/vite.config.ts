@@ -11,6 +11,11 @@ export default defineConfig(({mode}) => {
   const privateVoice=mode==="private-planner-voice-proof"&&sessionBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE==="true";
   const privateSession=(mode==="private-planner-session-proof"&&sessionBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE!=="true")||privateVoice;
   const privateProof=privateLive||privateSession;
+  const ownerBase=!fictionalStage&&!authTestStage&&!privateProof&&process.env.VITE_USE_COOKIE_SESSION==="true"&&process.env.VITE_API_BASE_URL===""&&
+    process.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API!=="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE!=="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE!=="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION!=="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE!=="true";
+  const ownerLive=mode==="authenticated-owner-planner"&&ownerBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE==="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST!=="true";
+  const ownerContractTest=mode==="owner-planner-contract-test"&&ownerBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST==="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE!=="true";
+  if((mode==="authenticated-owner-planner"&&!ownerLive)||(mode==="owner-planner-contract-test"&&!ownerContractTest))throw new Error("Owner planner build requires the explicit isolated profile flags.");
   if((mode==="private-planner-proof"||mode==="private-planner-session-proof"||mode==="private-planner-voice-proof")&&!privateProof)throw new Error("Private planner proof requires explicit isolated build flags.");
   return {
   // One explicit process build flag controls both application mode and transport
@@ -22,6 +27,8 @@ export default defineConfig(({mode}) => {
     "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE": JSON.stringify(privateLive ? "true" : "false"),
     "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION": JSON.stringify(privateSession ? "true" : "false"),
     "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE": JSON.stringify(privateVoice ? "true" : "false"),
+    "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE": JSON.stringify(ownerLive ? "true" : "false"),
+    "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST": JSON.stringify(ownerContractTest ? "true" : "false"),
     ...(fictionalStage ? {
     "window.localStorage": "globalThis.__sahayakDemoLocal",
     "window.sessionStorage": "globalThis.__sahayakDemoSession",
@@ -47,7 +54,7 @@ export default defineConfig(({mode}) => {
         injectTo: "head" as const,
       }],
     }] : []),
-    ...(!privateProof ? [VitePWA({
+    ...(!privateProof&&!ownerContractTest ? [VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg"],
       manifest: {
@@ -72,7 +79,7 @@ export default defineConfig(({mode}) => {
         // Public fictional hosting: online root navigations must request the
         // current build, not an older precached index. Keep the installed
         // precache as an offline fallback, never persist user state/content.
-        ...(fictionalStage || authTestStage ? {
+        ...(fictionalStage || authTestStage || ownerLive ? {
           directoryIndex: null,
           navigateFallback: null,
           runtimeCaching: [{urlPattern: ({request,url}) => request.mode === "navigate" && url.origin === self.location.origin && url.pathname === "/",
@@ -83,7 +90,7 @@ export default defineConfig(({mode}) => {
   ],
   server: {
     port: 5173,
-    host: privateProof ? "127.0.0.1" : true,
+    host: privateProof||ownerContractTest ? "127.0.0.1" : true,
   },
   };
 });

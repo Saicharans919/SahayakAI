@@ -19,8 +19,13 @@ export interface OwnerScope {
  locale:()=>PlannerLocale;isCurrent:()=>boolean;onOwnerMismatch:()=>void;
 }
 export function ownerLiveProfileEnabled():boolean {
- return import.meta.env.MODE==="authenticated-owner-planner"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE==="true"&&
+ return import.meta.env.MODE==="authenticated-owner-planner"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE==="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST!=="true"&&
  import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE!=="true"&&import.meta.env.VITE_RENDER_AUTH_TEST!=="true"&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true";
+}
+export function ownerContractTestProfileEnabled():boolean{
+ return import.meta.env.MODE==="owner-planner-contract-test"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST==="true"&&
+ import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API!=="true"&&
+ import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE!=="true"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE!=="true"&&import.meta.env.VITE_RENDER_AUTH_TEST!=="true"&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true";
 }
 function sameOrigin():boolean {
  if(typeof window==="undefined"||window.location.protocol!=="https:"&&!(window.location.protocol==="http:"&&window.location.hostname==="127.0.0.1"))return false;
@@ -37,8 +42,9 @@ function admitHold(status:number,raw:unknown):OwnerHoldKind{
  if((status===502||status===503||status===504)&&o?.status==="hold"&&o.state_mutated===false)return "retryable";
  return "uncertain";
 }
-export function createOwnerTransport(scope:OwnerScope){
- if(!ownerLiveProfileEnabled()||!ownerUUID(scope.ownerId)||!ownerPositive(scope.sessionGeneration)||(scope.permissionEpoch!==undefined&&!ownerPositive(scope.permissionEpoch))||scope.authToken!==COOKIE_SESSION_SENTINEL||!sameOrigin()||!isCookieSessionMode()||getClientAudienceMode()!=="adult")return null;
+function createTransport(scope:OwnerScope,profile:"live"|"contract-test"){
+ const mock=profile==="contract-test";
+ if(!(mock?ownerContractTestProfileEnabled()&&window.location.protocol==="http:"&&window.location.hostname==="127.0.0.1":ownerLiveProfileEnabled())||!ownerUUID(scope.ownerId)||!ownerPositive(scope.sessionGeneration)||(scope.permissionEpoch!==undefined&&!ownerPositive(scope.permissionEpoch))||scope.authToken!==COOKIE_SESSION_SENTINEL||!sameOrigin()||!isCookieSessionMode()||getClientAudienceMode()!=="adult")return null;
  const day=cashReviewDay();let retired=false,busy=false,epoch=scope.permissionEpoch??null;
  const current=()=>!retired&&scope.isCurrent()&&sameOrigin()&&isCookieSessionMode()&&getClientAudienceMode()==="adult"&&cashReviewDay()===day;
  function fail(kind:OwnerHoldKind):never{throw new OwnerPlannerHold(kind)}
@@ -47,7 +53,7 @@ export function createOwnerTransport(scope:OwnerScope){
  async function json(path:string,signal:AbortSignal,body?:unknown,pinned?:string|null,locale=scope.locale()){
    requireCurrent(signal);
    const write=body!==undefined;
-   const allowed=write?path==="/v1/consents"||path==="/v1/cofounder/planner/turn"||/^\/v1\/cofounder\/planner\/cases\/[A-Za-z0-9][A-Za-z0-9._:-]{0,95}\/(?:edit|review-save)$/u.test(path):["/v1/auth/session","/v1/auth/me","/v1/cofounder/planner/status","/v1/consents"].includes(path)||/^\/v1\/cofounder\/planner\/cases\/[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/u.test(path);
+   const allowed=write?path==="/v1/consents"||path==="/v1/cofounder/planner/turn"||/^\/v1\/cofounder\/planner\/cases\/[A-Za-z0-9][A-Za-z0-9._:-]{0,95}\/(?:edit|review-save)$/u.test(path):["/v1/auth/session","/v1/auth/me","/v1/cofounder/planner/status","/v1/consents"].includes(path)||/^\/v1\/venture-cases\/[0-9a-f-]{36}$/iu.test(path)||/^\/v1\/cofounder\/planner\/cases\/[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/u.test(path);
    if(!allowed||path.includes(".."))fail("authority");
    if(write&&(!pinned||getActiveCsrfToken()!==pinned))mismatch();
    const timeout=new AbortController(),cancel=()=>timeout.abort(),timer=setTimeout(cancel,45000);
@@ -76,7 +82,7 @@ export function createOwnerTransport(scope:OwnerScope){
  async function preflight(signal:AbortSignal,needConsent:boolean,needWrites:boolean){
    await owner(signal);
    const s=ownerObject(await json("/v1/cofounder/planner/status",signal));
-   if(!s||s.planner_enabled!==true||s.live_model_enabled!==true||s.real_founder_data_allowed!==true||s.emergency_stop_egress!==false||s.pinned_model!=="gemini-3.5-flash-lite"||needWrites&&s.emergency_stop_writes!==false)fail("authority");
+   if(!s||s.planner_enabled!==true||s.live_model_enabled!==!mock||s.real_founder_data_allowed!==!mock||mock&&s.real_calls_observed!==0||s.emergency_stop_egress!==false||s.pinned_model!=="gemini-3.5-flash-lite"||needWrites&&s.emergency_stop_writes!==false)fail("authority");
    const list=ownerObject(await json("/v1/consents",signal));
    if(!list||!Array.isArray(list.consents)||list.consents.length>1000)fail("authority");
    // Server order newest first; equal timestamp decisions with different statuses are intentionally held.
@@ -101,6 +107,7 @@ export function createOwnerTransport(scope:OwnerScope){
    }finally{busy=false;}
  }
  async function grantConsent(signal:AbortSignal):Promise<void>{
+   if(mock)fail("authority");
    await checked(signal,{consent:false,writes:false},async(csrf,locale)=>{
      const result=ownerObject(await json("/v1/consents",signal,{purpose:"founder_planner_egress",policy_version:"2025-11-13",action:"grant"},csrf,locale));
      if(!result||result.purpose!=="founder_planner_egress"||result.policy_version!=="2025-11-13"||result.status!=="granted"||result.withdrawn_at!==null)fail("uncertain");
@@ -109,3 +116,6 @@ export function createOwnerTransport(scope:OwnerScope){
  }
  return {day,current,retire:()=>{retired=true},json,checked,grantConsent};
 }
+
+export function createOwnerTransport(scope:OwnerScope){return createTransport(scope,"live")}
+export function createOwnerContractTestTransport(scope:OwnerScope){return createTransport(scope,"contract-test")}
