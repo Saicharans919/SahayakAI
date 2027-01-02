@@ -1,4 +1,5 @@
 import { expect, request as playwrightRequest, test } from "@playwright/test";
+import { captureEnabled, OwnerOperationsCapture } from "./owner-operations-capture";
 
 // Live integrated E2E against real FastAPI (127.0.0.1:8000) + PostgreSQL 16.
 // Gated behind RUN_LIVE_INTEGRATED_E2E=1 so standard offline/mock CI stays 100% isolated.
@@ -9,6 +10,7 @@ const COOKIE_STRICT_ENABLED = process.env.RUN_LIVE_COOKIE_STRICT_E2E === "1";
 const API_BASE = process.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 test.use({ serviceWorkers: "block" });
+if(captureEnabled()) test.use({ video: "off", screenshot: "off", trace: "off" });
 
 test.describe("Blueprint-v3 live integrated E2E (Frontend + FastAPI + Postgres 16)", () => {
   test.skip(!LIVE_ENABLED, "Set RUN_LIVE_INTEGRATED_E2E=1 to execute against live backend + Postgres.");
@@ -427,10 +429,12 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
   });
 
   test("saved business workspace preserves one identity across linked order, payments, material check, updated plan and return", async ({page, request})=>{
-    test.setTimeout(120_000);
+    test.setTimeout(captureEnabled() ? 300_000 : 120_000);
     if(!/^http:\/\/127\.0\.0\.1:\d+$/u.test(API_BASE))throw Error("Disposable loopback only");
     const base=API_BASE, origin="http://127.0.0.1:4173", tag=String(Date.now()).slice(-7);
     const phone="971"+tag, otherPhone="972"+tag, password="CaseScope!"+tag;
+    const capture=await OwnerOperationsCapture.prepare(page, base, phone, password);
+    try {
     const a=await request.post(base+"/v1/auth/register",{data:{display_name:"Case Workspace A",phone,password,preferred_language:"en-IN"}});
     expect(a.status()).toBe(201);
     await page.setViewportSize({width:390,height:844});
@@ -439,6 +443,7 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     await q("start-select-en").click();await q("audience-adult").click();await q("blueprint-owner-entry").click();
     await q("auth-phone-input").fill(phone);await q("auth-password-input").fill(password);await q("auth-submit-btn").click();
     await expect(q("cofounder-workspace")).toBeVisible();
+    if(capture) await capture.begin();
     await q("nav-business").click();await q("biz-venture-cases-toggle").click();
     await q("venture-case-label-input").fill("Test lunch plan");
     await q("venture-case-authored-input").fill("Test lunch boxes for nearby offices");
@@ -449,6 +454,7 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     await expect(q("venture-case-selected")).toContainText("Test lunch plan");
     await expect(q("venture-case-create-form")).toHaveCount(0);
     await expect(q("venture-current-next-check")).toBeVisible();
+    if(capture) await capture.mark("saved-plan");
     const csrf=(await page.context().cookies()).find(c=>c.name==="sahayak_csrf")?.value;
     expect(csrf).toBeTruthy();
     const headers={"X-Sahayak-Audience":"adult","X-CSRF-Token":csrf!,"Origin":origin};
@@ -477,6 +483,7 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     await q("venture-order-link-select").selectOption(orderId);
     await q("venture-order-link-review-button").click();
     await expect(q("venture-order-link-submit")).toBeDisabled();
+    if(capture) await capture.mark("review-order-link");
     const before=await page.request.get(path+"/order-workspace",{headers});
     expect((await before.json()).linked_orders).toHaveLength(0);
     await q("venture-order-link-confirm").check();await q("venture-order-link-submit").click();
@@ -484,11 +491,13 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     await expect(q("venture-linked-order-"+orderId)).toBeVisible();
     await q("venture-linked-order-check-"+orderId).click();
     await expect(q("venture-order-received")).toContainText("₹0.00");
+    if(capture) await capture.mark("linked-order");
     await expect(q("venture-order-owed-unestablished")).toBeVisible();
     await q("venture-order-material-line-0").click();
     await expect(q("material-linked-line-readback")).toContainText("Test lunch box");
     await expect(q("material-order-day")).toHaveCount(0);
     await expect(q("material-order-line")).toHaveCount(0);
+    if(capture) await capture.mark("material-check");
     await q("venture-operating-return").click();
     await expect(q("venture-case-selected")).toContainText("Test lunch plan");
     await q("venture-order-links-open").click();
@@ -497,20 +506,56 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     await expect(q("order-ledger-order-id")).toHaveValue(orderId);
     await expect(q("order-ledger-projection")).toBeVisible();
     await q("order-ledger-amount").fill("50");await q("order-ledger-review-btn").click();
+    if(capture) await capture.mark("review-advance");
     await q("order-ledger-confirm-btn").click();
     await expect(q("ledger-cash")).toContainText("₹50");
+    if(capture) await capture.mark("recorded-advance");
     await q("venture-operating-return").click();
     await expect(q("venture-case-selected")).toContainText("Test lunch plan");
     await q("venture-order-links-open").click();
     await q("venture-linked-order-check-"+orderId).click();
     await expect(q("venture-order-received")).toContainText("₹50.00");
+    if(capture) {
+      const detail=await page.request.get(path+"/order-workspace/"+orderId,{headers});
+      expect(detail.status()).toBe(200);
+      const storedDetail=await detail.json();
+      expect(storedDetail.ledger_basis).toBe("event_ledger");
+      expect(storedDetail.projection.physical_cash_received_paise).toBe(5000);
+      expect(storedDetail.projection.advance_liability_paise).toBe(5000);
+      expect(storedDetail.projection.recognized_sales_paise).toBe(0);
+      expect(storedDetail.projection.handover_completed).toBe(false);
+      expect(storedDetail.projection.conservation_balanced).toBe(true);
+      await capture.mark("returned-order");
+    }
     await expect(q("venture-order-owed-unestablished")).toBeVisible();
     await q("venture-workspace-edit").click();await q("venture-workspace-edit-field").selectOption("sell_place");
     await q("venture-workspace-edit-value").fill("Test new office counter");await q("venture-workspace-edit-review").click();
     await expect(q("venture-workspace-edit-submit")).toBeDisabled();
+    if(capture) await capture.mark("review-plan-update");
     await q("venture-workspace-edit-confirm").check();await q("venture-workspace-edit-submit").click();
     await expect(q("venture-case-selected")).toContainText("Test new office counter");
     await expect(q("venture-case-selected")).toContainText("Version 2");
+    if(capture) {
+      await capture.mark("updated-plan");
+      await q("venture-workspace-task-schemes").click();
+      await expect(q("official-source-case-label")).toContainText("Test lunch plan");
+      await expect(q("official-source-case-work-area")).toContainText("Test home kitchen");
+      await expect(q("official-source-topic-directory")).toHaveCount(0);
+      await q("official-source-case-confirm").click();
+      await expect(q("official-source-case-confirmed")).toBeVisible();
+      await expect(q("regional-public-area")).toHaveValue("");
+      await q("official-source-topic-micro").click();
+      await expect(q("official-source-link-udyam")).toHaveAttribute("href","https://udyamregistration.gov.in/Important.aspx");
+      await expect(q("official-source-link-esdp")).toHaveAttribute("href","https://www.msme.gov.in/offerings/schemes-and-services/details/entrepreneurship-and-skill-development-programs-gzMxMTMtQWa");
+      await expect(page.getByTestId(/^scheme-/)).toHaveCount(0);
+      await q("official-source-card-udyam").scrollIntoViewIfNeeded();
+      await capture.mark("government-help");
+      await q("official-source-card-esdp").scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1200);
+      await q("venture-operating-return").click();
+      await expect(q("venture-case-selected")).toContainText("Test new office counter");
+      await expect(q("venture-case-selected")).toContainText("Version 2");
+    }
     await q("venture-workspace-task-stock").click();
     await expect(q("venture-operating-origin")).toContainText("Test lunch plan");
     await expect(q("f04-stock-check")).toBeVisible();await q("venture-operating-return").click();
@@ -528,6 +573,13 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     expect(stored.linked_orders[0].linked_case_revision).toBe(1);
     const all=await page.request.get(base+"/v1/venture-cases",{headers});
     expect((await all.json()).cases).toHaveLength(1);
+    if(capture) {
+      await q("venture-operating-return").click();
+      await expect(q("venture-case-selected")).toContainText("Test lunch plan");
+      await expect(q("venture-case-selected")).toContainText("Version 2");
+      await capture.mark("same-plan-return");
+      await capture.finish(); // Stop before any second account registration or auth UI.
+    }
     const other=await playwrightRequest.newContext();
     try{
       const reg=await other.post(base+"/v1/auth/register",{data:{display_name:"Case Workspace B",phone:otherPhone,password,preferred_language:"en-IN"}});
@@ -537,5 +589,6 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
       expect((await other.get(path+"/order-workspace/"+orderId,{headers:h})).status()).toBe(404);
       expect((await other.post(path+"/order-links",{headers:h,data:{order_id:orderId,expected_case_revision:2,expected_order_version:orderBody.record_version,founder_confirmed:true}})).status()).toBe(404);
     }finally{await other.dispose();}
+    }finally{if(capture) await capture.abort();}
   });
 });

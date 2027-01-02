@@ -1,0 +1,247 @@
+name: Opt-in isolated owner operations recording
+
+# No PR, main, deploy or routine CI trigger. Exact reviewed SHA must be supplied
+# either as the dispatch input or suffix of the dedicated recording branch.
+on:
+  push:
+    branches: ["v3/jan2-operations-recording-*"]
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: "Exact reviewed source commit SHA (must equal checked-out SHA)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  record-one-owner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sahayakai_recording_ci
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sahayakai_recording_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      APP_ENV: test
+      DATABASE_ADMIN_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/sahayakai_recording_ci
+      DATABASE_URL: postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:55432/sahayakai_recording_ci
+      CORS_ORIGINS: http://127.0.0.1:4173
+      ASR_MODEL: mock
+      TTS_MODEL: mock
+      LLM_MODEL: mock
+      VLM_MODEL: mock
+      EMBEDDING_MODEL: mock
+      ASR_PROVIDER: mock
+      TTS_PROVIDER: mock
+      LLM_PROVIDER: mock
+      VLM_PROVIDER: mock
+      ARENA_ALLOW_HEADER_OVERRIDE: "false"
+      GEMINI_API_KEY: ""
+      SARVAM_API_KEY: ""
+      OPENAI_API_KEY: ""
+      BHASHINI_API_KEY: ""
+      BHASHINI_USER_ID: ""
+      RUN_LIVE_GEMINI_TESTS: "0"
+      FOUNDER_PLANNER_ENABLED: "false"
+      FOUNDER_PLANNER_LIVE_MODEL_ENABLED: "false"
+      FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA: "false"
+      STAGING_DEMO_ENABLED: "false"
+      REQUIRE_COOKIE_SESSION_AUTH: "true"
+      REQUIRE_EXPLICIT_AUDIENCE_GATE: "true"
+      EMERGENCY_STOP_EGRESS: "true"
+      EMERGENCY_STOP_WRITES: "false"
+      RUN_LIVE_INTEGRATED_E2E: "0"
+      RUN_LIVE_COOKIE_STRICT_E2E: "1"
+      VITE_API_BASE_URL: http://127.0.0.1:8000
+      VITE_USE_COOKIE_SESSION: "true"
+      VITE_ENABLE_FOUNDER_CANVAS: "true"
+      VITE_ENABLE_FOUNDER_LOCAL_JOURNEY: "true"
+      VITE_RENDER_READ_ONLY_STAGING: "false"
+      VITE_RENDER_AUTH_TEST: "false"
+      VITE_ENABLE_QA_INSPECTOR: "false"
+      VITE_ENABLE_ORDER_LEDGER_UI: "true"
+      VITE_ENABLE_LOCAL_OPENING_VOICE: "false"
+      VITE_ENABLE_LOCAL_DECISION_READ_ALOUD: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Require explicitly reviewed source pin and clean checkout
+        env:
+          DISPATCH_SHA: ${{ inputs.reviewed_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            reviewed="$DISPATCH_SHA"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" =~ ^refs/heads/v3/jan2-operations-recording-([0-9a-f]{40})$ ]]; then
+            reviewed="${BASH_REMATCH[1]}"
+          else
+            echo "Not an approved recording ref."; exit 1
+          fi
+          [[ "$reviewed" =~ ^[0-9a-f]{40}$ && "$reviewed" == "$GITHUB_SHA" && "$(git rev-parse HEAD)" == "$reviewed" ]]
+          [[ -z "$(git status --porcelain --untracked-files=normal)" ]]
+          # Vite/dotenv must not import a checkout's local configuration.
+          for dir in . backend frontend; do
+            if find "$dir" -maxdepth 1 -name '.env*' ! -name '.env.example' ! -name '.env.template' -print -quit | grep -q .; then
+              echo "Unexpected local environment file; recording held."; exit 1
+            fi
+          done
+          printf 'SAHAYAK_CAPTURE_REVIEWED_SHA=%s\nSAHAYAK_CAPTURE_TREE=%s\n' "$reviewed" "$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install locked backend, frontend and Chromium dependencies
+        run: |
+          uv python install 3.12
+          (cd backend && uv sync --all-extras)
+          (cd frontend && npm ci && npx playwright install --with-deps chromium)
+
+      - name: Prepare disposable PostgreSQL from active migrations and reviewed fixtures
+        run: |
+          sed 's/ON DATABASE sahayakai TO/ON DATABASE sahayakai_recording_ci TO/' backend/docker/init-db.sql | PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U postgres -d sahayakai_recording_ci
+          (cd backend && uv run --no-sync alembic upgrade head && uv run --no-sync python scripts/apply_hardening_sql.py)
+          # Only public policy/support fixtures. Never seed demo credentials or
+          # real owner data; tests themselves create fresh synthetic accounts.
+          (cd backend && uv run --no-sync python scripts/seed_policy.py && uv run --no-sync python scripts/seed_support_resources.py)
+
+      - name: Verify fresh isolated PostgreSQL 16 and exact empty owner tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql_local() { PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U postgres -d sahayakai_recording_ci -At "$@"; }
+          [[ "$(psql_local -c 'SHOW server_version_num')" =~ ^16[0-9]{4}$ ]]
+          [[ "$(psql_local -c "SELECT current_database()")" == sahayakai_recording_ci ]]
+          [[ "$(psql_local -c "SELECT (SELECT count(*) FROM founders),(SELECT count(*) FROM venture_cases),(SELECT count(*) FROM orders),(SELECT count(*) FROM venture_case_links),(SELECT count(*) FROM order_ledger_events)")" == '0|0|0|0|0' ]]
+          echo 'SAHAYAK_CAPTURE_FRESH_PG16=1' >> "$GITHUB_ENV"
+          command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+
+      - name: Build exact owner browser test profile
+        working-directory: frontend
+        run: npm run build
+
+      - name: Capture and verify real local owner operations journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          logs="$(mktemp -d)"
+          capture="$(mktemp -d "$RUNNER_TEMP/sahayak-owner-capture-XXXXXXXX")"
+          publish="$RUNNER_TEMP/sahayak-owner-recording-verified"
+          test ! -e "$publish"
+          backend_pid=""
+          cleanup() {
+            if [[ -n "$backend_pid" ]]; then
+              kill "$backend_pid" 2>/dev/null || true
+              wait "$backend_pid" 2>/dev/null || true
+            fi
+            rm -rf "$logs" "$capture" frontend/test-results frontend/playwright-report
+          }
+          trap cleanup EXIT
+          # No real keys; JWT generated only in backend child process.
+          (
+            cd backend
+            export JWT_SECRET_KEY="$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
+            exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+          ) >"$logs/backend.log" 2>&1 &
+          backend_pid=$!
+          ready=0
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$backend_pid" 2>/dev/null; then break; fi
+            if curl --fail --silent --max-time 2 http://127.0.0.1:8000/health >"$logs/health.json"; then ready=1; break; fi
+            sleep 1
+          done
+          [[ "$ready" == 1 ]] || { echo "Disposable API did not start; raw logs withheld."; exit 1; }
+          # Only this exact test will record. No Playwright context video, trace,
+          # screenshot artifact, or logs. Hook requires actual cookie auth.
+          export SAHAYAK_CAPTURE_OPT_IN=disposable-owner-operations-v1
+          export SAHAYAK_CAPTURE_DIR="$capture"
+          if ! (cd frontend && npx playwright test e2e/v3_integrated_live.spec.ts \
+            --grep 'saved business workspace preserves one identity across linked order, payments, material check, updated plan and return' \
+            --workers=1 --retries=0 --trace=off --reporter=json) >"$logs/test.json" 2>"$logs/test.stderr"; then
+            echo "Actual recording test held; private diagnostics withheld."; exit 1
+          fi
+          # Verify one passed non-skipped test including cross-owner isolation.
+          python - "$logs/test.json" <<'PY_GATE'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text())
+          stats = report["stats"]
+          assert stats["expected"] == 1 and stats["unexpected"] == 0 and stats["flaky"] == 0 and stats["skipped"] == 0
+          PY_GATE
+          # The existing test creates a second synthetic owner only AFTER the
+          # recorder stops; one same-case order link and one test ledger event.
+          counts="$(PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U postgres -d sahayakai_recording_ci -At -c "SELECT (SELECT count(*) FROM founders),(SELECT count(*) FROM venture_cases),(SELECT count(*) FROM orders),(SELECT count(*) FROM venture_case_links),(SELECT count(*) FROM order_ledger_events)")"
+          [[ "$counts" == '2|1|1|1|1' ]] || { echo "Unexpected isolated test record counts; no artifact."; exit 1; }
+          python - "$capture" "$publish" <<'PY_GATE'
+          import hashlib, json, os, re, sys
+          from pathlib import Path
+          capture, publish = map(Path, sys.argv[1:])
+          assert {p.name for p in capture.iterdir()} == {"capture-manifest.json", "owner-operations.mp4"}
+          video = capture / "owner-operations.mp4"
+          receipt = capture / "capture-manifest.json"
+          assert video.is_file() and receipt.is_file() and not video.is_symlink() and not receipt.is_symlink()
+          info = json.loads(receipt.read_text())
+          assert info["format"] == "sahayak-owner-operations-capture-v1"
+          assert info["source_commit"] == os.environ["SAHAYAK_CAPTURE_REVIEWED_SHA"]
+          assert info["source_tree"] == os.environ["SAHAYAK_CAPTURE_TREE"]
+          assert info["actual_application"] is True and info["synthetic_data"] is True
+          assert info["live_ai_claim"] is False and info["real_money_transfer"] is False
+          assert 0 < info["bytes"] == video.stat().st_size < 100_000_000
+          assert info["video_sha256"] == hashlib.sha256(video.read_bytes()).hexdigest()
+          assert len(info["timeline"]) == 12
+          # Manifest has no raw browser/backend logs, database IDs or credentials.
+          assert not re.search(r"(?i)bearer|csrf|password|secret|api[_-]?key|sahayak_session|971[0-9]{7}", receipt.read_text())
+          info["actual_browser_test_passed"] = True
+          info["isolated_db_post_counts_verified"] = True
+          info["cross_owner_denied"] = True
+          info["initial_founder_case_order_link_event_counts"] = [0, 0, 0, 0, 0]
+          info["final_founder_case_order_link_event_counts"] = [2, 1, 1, 1, 1]
+          info["disposable_db_lifetime"] = "ephemeral GitHub job service; not a hosted or customer database"
+          receipt.write_text(json.dumps(info, indent=2)+"\n")
+          publish.mkdir(mode=0o700)
+          for f in (video, receipt): f.rename(publish / f.name)
+          print("Verified synthetic capture package; human visual review still required before submission.")
+          PY_GATE
+
+      - name: Short-lived synthetic recording package only
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-owner-operations-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/sahayak-owner-recording-verified/owner-operations.mp4
+            ${{ runner.temp }}/sahayak-owner-recording-verified/capture-manifest.json
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+      - name: Remove recording output from runner
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/sahayak-owner-recording-verified"
