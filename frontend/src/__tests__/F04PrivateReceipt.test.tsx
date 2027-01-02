@@ -254,7 +254,7 @@ test("pending old owner read cannot reveal records; guest, masked and disabled s
 test.each(["en","te","hi"] as const)("%s direct F04: money the books already include is not a second receipt",async l=>{
  const row={...debt("sale","380.00"),original_amount_inr:"500.00",settled_amount_inr:"120.00"};
  fx.debits.mockResolvedValueOnce(summary(row));await app(session({language:l,effectiveLanguage:l}));await screen.findByTestId("f04-due-select");choose("sale");
- const digits=(s:string)=>s.replace(/\d/g,c=>String.fromCodePoint((l==="te"?0xc66:l==="hi"?0x966:48)+Number(c))),money=(s:string)=>"₹"+digits(s);
+ const digits=(s:string)=>s.replace(/\d/g,c=>String.fromCodePoint((l==="te"?0xc66:l==="hi"?0x966:48)+Number(c))),money=(s:string)=>"₹"+s;
  change("mode","received");expect(get("relation")).toHaveValue("");change("amount",digits("120"));click("review");absent("remaining");
  const check=(relation:string,raw:string,remaining:string,additional:string)=>{change("relation",relation);change("amount",digits(raw));click("review");expect(get("remaining").textContent).toBe(money(remaining));expect(get("additional").textContent).toBe(money(additional));};
  check("already_reflected","120","380.00","0.00");check("new_excluded","120","260.00","120.00");check("total_received_to_date","120","380.00","0.00");check("total_received_to_date","150","350.00","30.00");

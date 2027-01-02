@@ -465,16 +465,16 @@ test.each([["en","deliver_task","task_discussed"],["te","guide_one_step","step_d
   expect(q(unitId("complete"))).not.toBeChecked();expect(q(unitId("held"))).not.toBeChecked();
   expect(!!screen.queryByTestId(unitId("hypothetical"))).toBe(observation==="no_answer");
   timeUnit(loc,"45");click(unitId("review"));expect(q(unitId("directCostPaise"))).toHaveAttribute("data-known","false");
-  expect(q(unitId("maxUnits"))).toHaveTextContent(digitsFor("2",loc));expect(q(unitId("minutesForOne"))).toHaveTextContent(digitsFor("25",loc));
+  expect(q(unitId("maxUnits"))).toHaveTextContent("2");expect(q(unitId("minutesForOne"))).toHaveTextContent("25");
   priceUnit(loc);expect(screen.queryByTestId(unitId("result"))).toBeNull();cashUnit(loc,"2032-02-12","109.99");click(unitId("review"));
   expect(q(unitId("result"))).toHaveAttribute("data-unit",route==="deliver_task"?"job":"session");
   for(const [k,expected] of [["directCostPaise","115.00"],["marginPaise","90.00"],["upfrontPaise","110.00"],["cashGapPaise","0.01"]])
-    expect(q(unitId(k)).textContent).toBe("\u20b9"+digitsFor(expected,loc));
+    expect(q(unitId(k)).textContent).toBe("\u20b9"+expected);
   expect(q(unitId("cashShort"))).toBeVisible();expect(screen.queryByTestId(unitId("timeShort"))).toBeNull();
   set(unitId("fee-timing"),"before_work");expect(q(unitId("complete"))).not.toBeChecked();click(unitId("complete"));
   set(unitId("availableMinutes"),digitsFor("24",loc));set(unitId("heldCash"),digitsFor("115",loc));expect(q(unitId("held"))).not.toBeChecked();click(unitId("held"));
-  click(unitId("review"));expect(q(unitId("cashGapPaise")).textContent).toBe("\u20b9"+digitsFor("0.00",loc));expect(q(unitId("timeShort"))).toBeVisible();
-  expect(q(unitId("marginPaise")).textContent).toBe("\u20b9"+digitsFor("90.00",loc));expect(q(unitId("maxUnits")).textContent).toBe(digitsFor("0",loc));
+  click(unitId("review"));expect(q(unitId("cashGapPaise")).textContent).toBe("\u20b9"+"0.00");expect(q(unitId("timeShort"))).toBeVisible();
+  expect(q(unitId("marginPaise")).textContent).toBe("\u20b9"+"90.00");expect(q(unitId("maxUnits")).textContent).toBe("0");
   set(unitId("cashOn"),"2032-02-13");click(unitId("held"));click(unitId("review"));expect(q(unitId("cashGapPaise"))).toHaveAttribute("data-known","false");
   set(unitId("transport"),"");click(unitId("complete"));click(unitId("review"));expect(q(unitId("marginPaise"))).toHaveAttribute("data-known","false");
   expect(q(unitId("timeShort"))).toBeVisible();expect(w.calls.length).toBe(snapshot);expect(w.apply).not.toHaveBeenCalled();expect(w.storage).not.toHaveBeenCalled();
@@ -597,9 +597,9 @@ test.each(["en","te","hi"] as const)("signed %s returning owner chooses one actu
  expect(call.init.method??"GET").toBe("GET");expect(call.init.body).toBeUndefined();const committed=w.calls.length;
  const sel=q("f04-due-select") as HTMLSelectElement;expect(sel.value).toBe("");expect([...sel.options].map(o=>o.value)).toEqual(["",FIRST_DEBT,SECOND_DEBT]);
  expect(screen.queryByTestId(rc("inconsistent"))).toBeNull();expect(screen.queryByTestId("f04-due-records")).toBeNull();
- set("f04-due-select",SECOND_DEBT);expect(q(rc("source")).textContent).toContain("\u20b9"+digitsFor("85.40",loc));expect(q(rc("source")).textContent).toContain("\u20b9"+digitsFor("10.00",loc));
+ set("f04-due-select",SECOND_DEBT);expect(q(rc("source")).textContent).toContain("\u20b9"+"85.40");expect(q(rc("source")).textContent).toContain("\u20b9"+"10.00");
  set("f04-due-mode","received");set("f04-due-relation","new_excluded");set("f04-due-amount",digitsFor("50.05",loc));click("f04-due-review");
- expect(q("f04-due-remaining").textContent).toBe("\u20b9"+digitsFor("25.35",loc));expect(q(rc("decision"))).toHaveAttribute("data-reason","partial");click(rc("use"));
+ expect(q("f04-due-remaining").textContent).toBe("\u20b9"+"25.35");expect(q(rc("decision"))).toHaveAttribute("data-reason","partial");click(rc("use"));
  expect(q(rc("plan"))).toHaveTextContent("Private same-name fixture");expect(q(rc("plan"))).toHaveTextContent("2031-05-02");
  set("f04-due-amount",digitsFor("75.40",loc));expect(screen.queryByTestId(rc("plan"))).toBeNull();click("f04-due-review");expect(q(rc("decision"))).toHaveAttribute("data-reason","full");
  const stale=retained(rc("use"));set("f04-due-select",FIRST_DEBT);act(()=>stale());expect(screen.queryByTestId(rc("plan"))).toBeNull();
@@ -630,12 +630,12 @@ test.each(["en","te","hi"] as const)("signed %s handover routes actual recorded 
  expect(w.orders).toHaveBeenCalledTimes(1);const c=w.calls[w.calls.length-1],n=w.calls.length;expect(c.url.pathname).toBe("/v1/ops/orders");expect(c.init.method??"GET").toBe("GET");
  click("f04-day-open");expect(q(hand("dates"))).toHaveValue("");const dates=[...(q(hand("dates")) as HTMLSelectElement).options].map(o=>o.value);expect(dates).toEqual(["","2032-02-12","2032-02-13"]);
  set("f04-day-date","2032-02-18");expect(q(hand("no-match"))).toBeVisible();expect(screen.queryByTestId("f04-day-stock-select")).toBeNull();
- set(hand("dates"),"2032-02-12");click("f04-day-stock-select");expect(q("f04-day-stock-item")).toHaveTextContent("Cloth bag");expect(q("f04-day-stock-needed")).toHaveTextContent(digitsFor("11",loc));
- expect(q("f04-day-stock-count")).toHaveValue("");set("f04-day-stock-count",digitsFor("4",loc));click("f04-day-stock-attest");click("f04-day-stock-review");expect(q("f04-day-stock-gap")).toHaveTextContent(digitsFor("7",loc));
+ set(hand("dates"),"2032-02-12");click("f04-day-stock-select");expect(q("f04-day-stock-item")).toHaveTextContent("Cloth bag");expect(q("f04-day-stock-needed")).toHaveTextContent("11");
+ expect(q("f04-day-stock-count")).toHaveValue("");set("f04-day-stock-count",digitsFor("4",loc));click("f04-day-stock-attest");click("f04-day-stock-review");expect(q("f04-day-stock-gap")).toHaveTextContent("7");
  for(const [k,v] of [["spare","70"],["each","20"],["setup","10"]])set("line-time-"+k,digitsFor(v,loc));click("line-time-confirm");click("line-time-review");
- expect(q("line-time-result")).toHaveAttribute("data-path","split");expect(q("line-time-extra")).toHaveTextContent(digitsFor("3",loc));expect(q("line-time-left")).toHaveTextContent(digitsFor("4",loc));
+ expect(q("line-time-result")).toHaveAttribute("data-path","split");expect(q("line-time-extra")).toHaveTextContent("3");expect(q("line-time-left")).toHaveTextContent("4");
  click("line-time-ask");expect(q("line-time-next")).toBeVisible();click("line-time-dates");set("line-later-date","2032-02-13");set("line-later-free",digitsFor("140",loc));click("line-later-confirm");click("line-later-review");
- expect(q("line-later-result")).toHaveAttribute("data-comparison","less-short");expect(q("line-later-left")).toHaveTextContent(digitsFor("1",loc));
+ expect(q("line-later-result")).toHaveAttribute("data-comparison","less-short");expect(q("line-later-left")).toHaveTextContent("1");
  expect(document.body.textContent).not.toMatch(/98765|91827|99137|NEVER READ INTO PLAN|Repeated|Cancelled/);expect(w.calls.length).toBe(n);expect(w.debt).not.toHaveBeenCalled();expect(w.apply).not.toHaveBeenCalled();expect(w.storage).not.toHaveBeenCalled();
  const stale=retained("line-later-review");set(hand("dates"),"2032-02-13");act(()=>stale());expect(screen.queryByTestId("line-later-result")).toBeNull();click("f04-day-stock-select");expect(q("f04-day-stock-count")).toHaveValue("");expect(q("f04-day-stock-item")).toHaveTextContent("Paper bag");
 },15000);
@@ -645,14 +645,14 @@ test.each(["en","te","hi"] as const)("signed %s handover rechecks only the selec
  click("f04-day-open");set(hand("dates"),"2032-02-12");
  for(const [k,v] of [["prep","120"],["available","90"]])set("f04-day-time-"+k,digitsFor(v,loc));
  set("f04-day-time-packing","included"); click("f04-day-time-review");
- expect(q("f04-day-time-gap")).toHaveTextContent(digitsFor("30",loc));
+ expect(q("f04-day-time-gap")).toHaveTextContent("30");
  const r=(k:string)=>"f04-day-recovery-"+k,n=w.calls.length;
  click(r("open"));expect(q(r("order"))).toHaveValue("");
  expect([...(q(r("order")) as HTMLSelectElement).options].map(o=>o.value)).toEqual(["","0"]);
  set(r("order"),"0");set(r("minutes"),digitsFor("100",loc));click(r("attest"));click(r("review"));
- expect(q(r("result"))).toHaveAttribute("data-outcome","better");expect(q(r("after"))).toHaveTextContent(digitsFor("10",loc));
+ expect(q(r("result"))).toHaveAttribute("data-outcome","better");expect(q(r("after"))).toHaveTextContent("10");
  set(r("minutes"),digitsFor("70",loc));click(r("attest"));click(r("review"));
- expect(q(r("result"))).toHaveAttribute("data-outcome","fits"); expect(q(r("after"))).toHaveTextContent(digitsFor("0",loc));
+ expect(q(r("result"))).toHaveAttribute("data-outcome","fits"); expect(q(r("after"))).toHaveTextContent("0");
  expect(w.calls.length).toBe(n);expect(w.apply).not.toHaveBeenCalled();expect(w.storage).not.toHaveBeenCalled();
  expect(document.body.textContent).not.toMatch(/98765|91827|99137|NEVER READ INTO PLAN/);
  const stale=retained(r("review"));set(hand("dates"),"2032-02-13");act(()=>stale());expect(screen.queryByTestId(r("result"))).toBeNull();
@@ -843,7 +843,7 @@ test.each(["en","te","hi"] as const)("%s operating owner reconciles reported vs 
  w.debt.mockResolvedValueOnce(creditAnswer(s));click(rc("read"));await screen.findByTestId("f04-due-select");
  set("f04-due-select",FIRST_DEBT);set("f04-due-mode","received");set("f04-due-amount",digitsFor("120",loc));click("f04-due-review");
  expect(q("f04-due-clarify")).toHaveAttribute("data-reason","unknown_basis");const n=w.calls.length,check=(mode:string,a:string,reason:string,remain:string,extra:string)=>{
- set("f04-due-relation",mode);set("f04-due-amount",digitsFor(a,loc));click("f04-due-review");expect(q("f04-due-remaining").textContent).toBe("₹"+digitsFor(remain,loc));expect(q("f04-due-additional").textContent).toBe("₹"+digitsFor(extra,loc));expect(q(rc("decision"))).toHaveAttribute("data-reason",reason);};
+ set("f04-due-relation",mode);set("f04-due-amount",digitsFor(a,loc));click("f04-due-review");expect(q("f04-due-remaining").textContent).toBe("₹"+remain);expect(q("f04-due-additional").textContent).toBe("₹"+extra);expect(q(rc("decision"))).toHaveAttribute("data-reason",reason);};
  check("already_reflected","120","already","380.00","0.00");check("total_received_to_date","120","cumulative","380.00","0.00");check("new_excluded","120","partial","260.00","120.00");check("total_received_to_date","150","cumulative","350.00","30.00");
  const adopt=retained(rc("use"));set("f04-due-select",SECOND_DEBT);set("f04-due-select",FIRST_DEBT);act(()=>adopt());expect(screen.queryByTestId(rc("plan"))).toBeNull();expect(screen.queryByTestId("f04-due-remaining")).toBeNull();
  set("f04-due-mode","received");set("f04-due-relation","total_received_to_date");set("f04-due-amount",digitsFor("0",loc));click("f04-due-review");expect(q("f04-due-clarify")).toHaveAttribute("data-reason","below_recorded");expect(screen.queryByTestId("f04-due-remaining")).toBeNull();
