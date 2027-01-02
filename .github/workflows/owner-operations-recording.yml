@@ -194,7 +194,8 @@ jobs:
                    "real synthetic authenticated owner required", "actual cookie-only session required",
                    "owner must start with no cases", "capture budget", "capture safety/stage gate",
                    "capture safety changed", "incomplete actual journey", "insufficient actual frames",
-                   "MP4 proof failed", "capture safety changed during encoding")
+                   "MP4 proof failed", "capture safety changed during encoding",
+                   "encoder_timeout", "encoder_resource", "encoder_font", "encoder_input", "encoder_filter", "encoder_other")
           try:
               report = json.loads(Path(sys.argv[1]).read_text())
               errors = []

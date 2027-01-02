@@ -166,12 +166,22 @@ export class OwnerOperationsCapture {
     const video = path.join(this.dir, "owner-operations.mp4");
     // Add a fixed truthful border below the actual captured app; no footage
     // editing to imply a live AI response or a transfer of real money.
-    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-n", "-f", "concat", "-safe", "1",
+    try { execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-n", "-threads", "2", "-filter_threads", "1", "-f", "concat", "-safe", "1",
       "-i", concat, "-vf", "fps=20,scale=720:-2,pad=iw:ih+82:0:0:color=0x172135," +
       "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Isolated test records - no real money':fontsize=24:fontcolor=white:x=(w-tw)/2:y=h-67," +
       "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Actual app and database - mock model adapters':fontsize=20:fontcolor=white:x=(w-tw)/2:y=h-35",
-      "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-pix_fmt", "yuv420p",
-      "-movflags", "+faststart", video], { stdio: "ignore", timeout: 120_000 });
+      "-an", "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "23", "-pix_fmt", "yuv420p",
+      "-movflags", "+faststart", video], { stdio: ["ignore", "ignore", "pipe"], timeout: 120_000 });
+    } catch (error) {
+      const fault = error as {stderr?: Buffer; code?: string};
+      const detail = fault.stderr?.toString("utf8") ?? "";
+      const category = fault.code === "ETIMEDOUT" ? "encoder_timeout" :
+        /resource temporarily unavailable|cannot allocate memory|thread/i.test(detail) ? "encoder_resource" :
+        /drawtext|font|freetype/i.test(detail) ? "encoder_font" :
+        /unsafe file name|impossible to open|no such file|concat/i.test(detail) ? "encoder_input" :
+        /invalid argument|filter|dimensions|width|height/i.test(detail) ? "encoder_filter" : "encoder_other";
+      throw new Error("Owner capture held: " + category);
+    }
     const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", video], { encoding: "utf8", timeout: 15_000 }));
     const bytes = fs.statSync(video).size;
     const seconds = Number(probe.format?.duration);
