@@ -32,7 +32,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
       assert(headers["x-csrf-token"]);
       assert(!headers.authorization && !headers["x-llm-model"]);
     }
-    if(method!=="GET" && method!=="HEAD" && (/^\/v1\/(ops|finance|transactions|orders|billing)(?:\/|$)/u.test(url.pathname))) financial.push(url.pathname);
+    if(method!=="GET" && method!=="HEAD" && (/^\/v1\/(ops|finance|transactions|orders|billing)(?:\/|$)/u.test(url.pathname)) && !permittedOperatingWrite) financial.push(url.pathname);
     return route.continue();
   });
   const counts = async expected => {
@@ -61,7 +61,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const btn=await q("cofounder-send-btn").boundingBox(); assert(btn && btn.width>=48 && btn.height>=48);
   };
-  let prior=null;
+  let prior=null; let permittedOperatingWrite=false;
   const turn=async (perform,kind,locale) => {
     const result=await http("/v1/cofounder/planner/turn",perform);
     const next=result.body; assert.equal(next.version,"founder-planner-ui-v1");
@@ -92,6 +92,9 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await expect(q("planner-next-task")).toBeVisible(); assert.deepEqual(prior.case_ref,beforeLocale);
   await turn(()=>submit(TASK_FOLLOWUP),"message","te");
   assert.equal(prior.interaction.kind,"task");
+  await q("lang-pill").click(); await q("lang-option-hi").click();
+  await expect(q("cofounder-workspace")).toHaveAttribute("lang","hi");
+  await expect(q("planner-next-task")).toBeVisible();
   await q("lang-pill").click(); await q("lang-option-en").click();
   await expect(q("cofounder-workspace")).toHaveAttribute("lang","en");
   const caseId=prior.case_ref.case_id, path="/v1/cofounder/planner/cases/"+caseId;
@@ -107,7 +110,8 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
     assert.equal(body.downstream_handoff.requires_separate_approval,true);
     if(expectedVenture){assert.equal(body.venture_id,expectedVenture); assert.equal(request.link_existing_venture_id,expectedVenture); assert.equal(request.expected_venture_case_revision,expectedRev);}
     await expect(q("planner-save-result")).toBeVisible();
-    return body;
+    assert(typeof request.operation_id==="string" && request.operation_id.length>0);
+    return {...body,submittedOperationId:request.operation_id};
   }
   const before=await counts(); assert.equal(before.venture_cases,0);
   const saved=await save(null,null); const venture=saved.venture_id; assert(venture);
@@ -131,7 +135,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await screen(prior);
   await turn(()=>submit(RESUMED_FOLLOWUP),"message","en");
   assert.equal(prior.interaction.kind,"task");
-  const updated=await save(venture,1); assert.notEqual(updated.operation_id,saved.operation_id);
+  const updated=await save(venture,1); assert.notEqual(updated.submittedOperationId,saved.submittedOperationId);
   await counts(2); proof.ownerPlanVersions=2;
   await q("planner-open-saved").click();
   await expect(q("venture-case-selected")).toContainText(CASE_LABEL);
@@ -147,6 +151,46 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   proof.financialRecordsCreatedByTransition=0;
   await counts(); assert.deepEqual(financial,[]); assert.deepEqual(denied,[]); assert.deepEqual(failures,[]);
   proof.sameCase=true;
+  // Management transition is not an order. Only now explicitly seed one disposable
+  // order, then exercise the real owner UI's separate linking/material/payment checks.
+  permittedOperatingWrite=true;
+  await openSavedBusiness(page,venture);
+  await expect(q("venture-case-selected")).toContainText(CASE_LABEL);
+  const csrf=(await page.context().cookies()).find(c=>c.name==="sahayak_csrf")?.value;
+  assert(csrf); const headers={"X-Sahayak-Audience":"adult","X-CSRF-Token":csrf,"Origin":origin};
+  const base=origin+"/v1/venture-cases/"+venture;
+  const order=await page.request.post(origin+"/v1/ops/orders",{headers,data:{
+    customer_label:"Synthetic office buyer",items:[{name:"Lunch box",qty:5,unit:"pack"}],
+    total_amount_inr:"425.00",status:"confirmed",business_category:"food_preparation",
+    unit_label:"pack",operation_id:"synthetic-cloud-kitchen-"+Date.now()
+  }});
+  assert.equal(order.status(),201);
+  const orderBody=await order.json(),orderId=orderBody.id;
+  assert(orderId);
+  await q("venture-order-links-open").click();
+  await q("venture-order-link-select").selectOption(orderId);
+  await q("venture-order-link-review-button").click();
+  await expect(q("venture-order-link-submit")).toBeDisabled();
+  await q("venture-order-link-confirm").check();
+  await q("venture-order-link-submit").click();
+  await expect(q("venture-linked-order-"+orderId)).toBeVisible();
+  await q("venture-linked-order-check-"+orderId).click();
+  await expect(q("venture-order-received")).toContainText("₹0.00");
+  await q("venture-order-material-line-0").click();
+  await expect(q("material-linked-line-readback")).toContainText("Lunch box");
+  await q("venture-operating-return").click();
+  await expect(q("venture-case-selected")).toContainText(CASE_LABEL);
+  const linked=await page.request.get(base+"/order-workspace",{headers});
+  assert.equal(linked.status(),200);
+  const linkedBody=await linked.json();
+  assert.deepEqual(linkedBody.linked_orders.map(row=>row.order_id),[orderId]);
+  const all=await page.request.get(origin+"/v1/venture-cases",{headers});
+  assert.equal(all.status(),200);
+  assert.deepEqual((await all.json()).cases.map(row=>row.venture_id),[venture]);
+  assert.deepEqual(denied,[]);assert.deepEqual(failures,[]);
+  const after=await readCounts();
+  assert.equal(after.gateway.real_calls,0);assert.equal(after.orders,1);
+  proof.explicitSyntheticOrderLinked=true; proof.sameCaseOperations=true;
   return {proof,venture,caseId};
 }
 module.exports={runCloudKitchenOwnerProof,OPENING,ANSWER,OPTION_FOLLOWUP,TASK_FOLLOWUP,RESUMED_FOLLOWUP,CASE_LABEL};
