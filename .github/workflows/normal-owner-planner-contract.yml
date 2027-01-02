@@ -79,6 +79,14 @@ jobs:
       - name: Actual cookie-authenticated browser, mock planner and PostgreSQL draft/readback
         working-directory: backend
         run: uv run --no-sync python -m tests.fixtures.normal_owner_planner_ci
+      - name: Upload reviewed synthetic owner capture stages only
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: normal-owner-mock-contract-captures
+          path: frontend/node_modules/.planner-proof/normal-owner-planner-contract/captures/*.png
+          if-no-files-found: error
+          retention-days: 3
       - name: Remove disposable browser artifacts
         if: always()
         working-directory: frontend
