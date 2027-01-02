@@ -141,7 +141,7 @@ export function BlueprintApp() {
     {(frame.step === "learning" || frame.step === "journey") && <Suspense key={"practice-" + frame.visit} fallback={<ScreenLoading language={frame.locale} />}>
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation={authTestStage?"focused":"guided"} adultConfirmed
-      onExit={back} onOpenOwner={() => move(frame, "owner",frame.locale,!authTestStage&&!fictionalStage)} onOpenOwnerTask={authTestStage?(target:AuthTestTask)=>move(frame,"owner",frame.locale,false,target):undefined}
+      onExit={back} onOpenOwner={() => move(frame, "owner",frame.locale)} onOpenOwnerTask={authTestStage?(target:AuthTestTask)=>move(frame,"owner",frame.locale,false,target):undefined}
       onOpenRecords={() => move(frame, "owner", frame.locale, true)}
       onTestPlanHandoff={authTestStage?(handoff:AuthTestPlanEnvelope)=>{
         if(active.current===frame&&takeAuthTestPlanHandoff(handoff))move(frame,"owner",handoff.locale,true,"plan",handoff);
