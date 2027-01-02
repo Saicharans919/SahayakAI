@@ -2019,6 +2019,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/venture-cases/{venture_id}/order-workspace/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Venture Linked Order Detail
+         * @description Read a real linked order and events in one SQL snapshot; never mutate records.
+         */
+        get: operations["get_venture_linked_order_detail_v1_venture_cases__venture_id__order_workspace__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/venture-cases/{venture_id}/quotes": {
         parameters: {
             query?: never;
@@ -10581,6 +10601,42 @@ export interface components {
             /** Venture Id */
             venture_id: string;
         };
+        /**
+         * VentureLinkedMaterialLine
+         * @description Admitted recorded output line; never a stock reservation or recipe.
+         */
+        VentureLinkedMaterialLine: {
+            /** Item */
+            item: string;
+            /** Line Index */
+            line_index: number;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * VentureLinkedOrderDetail
+         * @description One owner-scoped linked order and its actual append-only ledger projection.
+         */
+        VentureLinkedOrderDetail: {
+            /** Case Revision */
+            case_revision: number;
+            /**
+             * Ledger Basis
+             * @enum {string}
+             */
+            ledger_basis: "event_ledger" | "legacy_payment_fields_held" | "projection_held";
+            /** Material Lines */
+            material_lines: components["schemas"]["VentureLinkedMaterialLine"][];
+            order: components["schemas"]["VentureOrderChoice"];
+            projection: components["schemas"]["OrderLedgerProjectionResponse"] | null;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+        };
         /** VentureObserved */
         VentureObserved: {
             receipt: components["schemas"]["VentureReceipt"];
@@ -15383,6 +15439,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VentureOrderWorkspaceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_venture_linked_order_detail_v1_venture_cases__venture_id__order_workspace__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureLinkedOrderDetail"];
                 };
             };
             /** @description Validation Error */

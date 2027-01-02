@@ -67,6 +67,7 @@ async def test_registered_resource_does_not_cross_orders_or_units_and_never_read
             compiled=q.compile(dialect=postgresql.dialect());sql=str(compiled);params=compiled.params
             assert "orders.founder_id" in sql and "inventory_stock.founder_id" in sql and "orders.record_version" in sql
             assert "inventory_stock.record_version" in sql and "orders.scheduled_for" in sql and "orders.status" in sql
+            assert "NOT (EXISTS" in sql and "order_ledger_events.order_id" in sql and "handover_settlement" in params.values()
             assert "per_meal_qty" not in sql and "customer" not in sql and "unit_cost" not in sql
             assert set(c.key for c in q.selected_columns)=={"item","output_unit","qty","material_name","material_unit","stock_on_hand"}
             assert set(("confirmed",F)).issubset(params.values());calls.append(q)

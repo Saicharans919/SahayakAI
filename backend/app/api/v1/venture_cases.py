@@ -10,6 +10,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.ops import _order_total_paise, _projection_dto, _to_ledger_records
 from app.core.auth_test_records import authorized as auth_test_write
 from app.core.config import get_settings
 from app.core.database import (
@@ -24,7 +25,7 @@ from app.core.revocation_barrier import check_barrier_allows
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
 from app.models.founder import AuthSession, Founder
-from app.models.ops import Order
+from app.models.ops import Order, OrderLedgerEvent
 from app.models.venture_case import (
     VentureCase,
     VentureCaseLink,
@@ -45,6 +46,8 @@ from app.schemas.venture_cases import (
     VentureCaseRevokeScopeRequest,
     VentureCaseUpdateRequest,
     VentureDecisionReceiptRequest,
+    VentureLinkedMaterialLine,
+    VentureLinkedOrderDetail,
     VentureOrderChoice,
     VentureOrderLinkRequest,
     VentureOrderLinkResponse,
@@ -56,7 +59,9 @@ from app.schemas.venture_cases import (
 )
 from app.schemas.venture_reviewed_plan import VentureReviewedPlanResponse
 from app.services.cofounder.planner.store import REVIEW_SAVE_AUDIT_EVENT, trusted_ist_today
+from app.services.compiler.reviewed_material import _MEASURED, amount, literal
 from app.services.decision.receipt_builder import build_deterministic_decision_receipt
+from app.services.ops.order_ledger import OrderLedgerRuleError, project_order_ledger
 
 router = APIRouter(prefix="/venture-cases", tags=["venture-cases"])
 
@@ -429,6 +434,103 @@ async def get_venture_order_workspace(
                               if linked is None],
             limited=len(rows) > _ORDER_LINK_LIMIT,
         )
+
+
+def _linked_material_lines(order: Order) -> list[VentureLinkedMaterialLine]:
+    """Use the existing reviewed-material literal, amount and unit admission.
+    Only a dated, confirmed order can provide candidate output lines.
+    The stock, recipe, site and usable quantity still require explicit review.
+    """
+    if (order.status != "confirmed" or order.scheduled_for is None
+            or type(order.record_version) is not int or not 1 <= order.record_version <= 2**31 - 1
+            or not isinstance(order.items_json, list)):
+        return []
+    result = []
+    for index, row in enumerate(order.items_json[:500]):
+        if not isinstance(row, dict) or not literal(row.get("name"), 160) or not literal(row.get("unit"), 30):
+            continue
+        quantity = row.get("qty")
+        # json/jsonb numbers can be strings or real numeric JSON values.
+        # Never coerce booleans, structures, noncanonical numerals, or units.
+        if type(quantity) not in (str, int, float):
+            continue
+        text = str(quantity)
+        q = amount(text)
+        if q is None or q <= 0 or (row["unit"] not in _MEASURED and q.denominator != 1):
+            continue
+        result.append(VentureLinkedMaterialLine(line_index=index, item=row["name"], unit=row["unit"], quantity=text))
+    return result
+
+
+def _linked_order_detail(order: Order, link: VentureCaseLink, events: list[OrderLedgerEvent],
+                         venture_id: UUID, revision: int) -> VentureLinkedOrderDetail:
+    # The append-only projection intentionally excludes legacy order payment
+    # fields. If those fields contain amounts, do not publish a false zero or
+    # sum overlapping bases. The original owner order remains available.
+    if any(value != 0 for value in (order.advance_paid, order.amount_paid, order.udhaar_due)):
+        return VentureLinkedOrderDetail(venture_id=venture_id, case_revision=revision,
+            order=_order_choice(order, link.case_revision), ledger_basis="legacy_payment_fields_held",
+            projection=None, material_lines=[])
+    try:
+        projected = project_order_ledger(order_total_paise=_order_total_paise(order), events=_to_ledger_records(events))
+        numeric = (projected.order_total_paise, projected.recognized_sales_paise, projected.advance_liability_paise,
+                   projected.physical_cash_received_paise, projected.digital_received_paise,
+                   projected.outstanding_credit_paise, projected.net_returns_paise, projected.event_count)
+        # Require exact nonnegative JS-safe paise, plus canonical conservation.
+        if not projected.conservation_balanced or not all(type(v) is int and 0 <= v <= 2**53 - 1 for v in numeric):
+            raise ValueError("projection not balanced")
+        if projected.handover_completed:
+            if projected.recognized_sales_paise + projected.net_returns_paise != projected.order_total_paise:
+                raise ValueError("sales basis not balanced")
+        elif (projected.outstanding_credit_paise or projected.net_returns_paise
+              or projected.advance_liability_paise > projected.order_total_paise):
+            raise ValueError("handover not settled")
+    except (OrderLedgerRuleError, TypeError, ValueError, ArithmeticError):
+        return VentureLinkedOrderDetail(venture_id=venture_id, case_revision=revision,
+            order=_order_choice(order, link.case_revision), ledger_basis="projection_held",
+            projection=None, material_lines=[])
+    return VentureLinkedOrderDetail(venture_id=venture_id, case_revision=revision,
+        order=_order_choice(order, link.case_revision), ledger_basis="event_ledger",
+        projection=_projection_dto(order.id, projected),
+        material_lines=[] if projected.handover_completed else _linked_material_lines(order))
+
+
+@router.get("/{venture_id}/order-workspace/{order_id}", response_model=VentureLinkedOrderDetail)
+async def get_venture_linked_order_detail(
+    venture_id: UUID, order_id: UUID, request: Request, response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureLinkedOrderDetail:
+    """Read a real linked order and events in one SQL snapshot; never mutate records."""
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    scope = _reviewed_plan_cookie_scope(request)
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        revision, case_status = await _current_reviewed_plan_scope(session, founder_id, venture_id, scope)
+        if case_status != "active":
+            raise _order_link_conflict()
+        link = VentureCaseLink
+        rows = (await session.execute(
+            select(Order, link, OrderLedgerEvent)
+            .select_from(link)
+            .join(Order, (Order.founder_id == link.founder_id) & (Order.id == link.entity_id))
+            .outerjoin(OrderLedgerEvent, (OrderLedgerEvent.founder_id == Order.founder_id)
+                       & (OrderLedgerEvent.order_id == Order.id))
+            .where(link.founder_id == founder_id, link.venture_id == venture_id,
+                   link.entity_type == _ORDER_LINK_TYPE, link.entity_id == order_id,
+                   Order.founder_id == founder_id, Order.id == order_id)
+            .order_by(OrderLedgerEvent.created_at.asc(), OrderLedgerEvent.id.asc())
+        )).all()
+        if not rows:
+            raise _not_found()
+        order, owned_link, _ = rows[0]
+        if owned_link.case_revision > revision or order.id != order_id:
+            raise _order_link_conflict()
+        result = _linked_order_detail(order, owned_link, [event for _, _, event in rows if event is not None],
+                                      venture_id, revision)
+        # Final scope/revision fence after the snapshot was read.
+        if await _current_reviewed_plan_scope(session, founder_id, venture_id, scope) != (revision, "active"):
+            raise _order_link_conflict()
+        return result
 
 
 @router.post("/{venture_id}/order-links", response_model=VentureOrderLinkResponse)

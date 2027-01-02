@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { apiClient, COOKIE_SESSION_SENTINEL, type VentureCaseResponse } from "../../api/client";
 import type { components } from "../../api/schema";
+import { humanizeOrderStatus } from "../../i18n/humanize";
+import { formatPaise } from "../../i18n/localNumbers";
+import type { LinkedMaterialLine } from "../f04_operate/material-line-review";
+import { admitLinkedOrderContext, linkedOrderNext, type LinkedOrderContext } from "./linked-order-context";
 
 type Locale = "en" | "te" | "hi";
 type Workspace = components["schemas"]["VentureOrderWorkspaceResponse"];
 type Choice = components["schemas"]["VentureOrderChoice"];
 export type WorkspaceTask = "orders" | "stock" | "cash" | "profit" | "schemes";
-export type WorkspaceOrder = Readonly<{ orderId: string; label: string }>;
+export type WorkspaceOrder = Readonly<{ orderId: string; label: string; materialLine?: LinkedMaterialLine }>;
 export type WorkspaceCase = Readonly<{ id: string; label: string; revision: number }>;
 type EditableField = "work_place" | "sell_place" | "channel";
 const words = {
@@ -72,6 +76,11 @@ const words = {
   },
 } as const;
 
+const orderWords={
+ en:{status:"Recorded order status",unknownStatus:"Status not confirmed",check:"Check this order and its payments",source:"Only the recorded entries for this linked order, not account cash or stock.",received:"Recorded net money received",advance:"Received advance before handover",owed:"Recorded credit still owed",notOwed:"No receivable established in the ledger before handover. Do not treat the unpaid order amount as confirmed credit.",total:"Order amount",noEvents:"No payment events have been recorded in this ledger yet.",handover:"Handover recorded",notHandover:"No handover recorded in this ledger",legacy:"Older payment fields also exist. We cannot safely combine them with the event ledger, so received/owed totals are held.",unbalanced:"The order ledger could not be confirmed. Totals are held.",held:"The selected order has changed or cannot be verified. Refresh recorded orders before checking again.",reviewLedger:"Review the order ledger before recording money.",reviewCancelled:"Review the cancellation or refund before taking another payment.",reviewHandover:"Check the order and record the actual handover when it happens.",reviewCredit:"Check the recorded outstanding amount before collecting or recording payment.",reviewSettled:"No recorded credit remains. Check the order history before another payment.",materials:"Material checks for this order's recorded lines",materialNote:"Stock rows are still your account's recorded stock. A line selection does not reserve stock or verify a recipe.",materialOpen:"Check materials for this line",noLines:"No confirmed, dated, admissible line for a material check is available."},
+ te:{status:"నమోదైన ఆర్డర్ స్థితి",unknownStatus:"స్థితి నిర్ధారణ కాలేదు",check:"ఈ ఆర్డర్, చెల్లింపులు చూడండి",source:"ఇవి ఈ ప్లాన్‌తో కలిపిన ఆర్డర్ నమోదులు మాత్రమే, ఖాతా మొత్తం డబ్బు లేదా సరుకు కాదు.",received:"నమోదైన నికరంగా అందిన డబ్బు",advance:"సరుకు ఇచ్చే ముందు అందిన అడ్వాన్స్",owed:"నమోదైన రావాల్సిన బాకీ",notOwed:"అందజేత నమోదు ముందు రావాల్సిన బాకీ నిర్ధారణ కాలేదు. చెల్లించని మొత్తాన్ని పక్కా బాకీ అనుకోకండి.",total:"ఆర్డర్ మొత్తం",noEvents:"ఈ ఆర్డర్ లెక్కల్లో చెల్లింపు నమోదు ఇంకా లేదు.",handover:"సరుకు అందజేత నమోదైంది",notHandover:"ఈ ఆర్డర్ లెక్కల్లో అందజేత నమోదు లేదు",legacy:"పాత చెల్లింపు వివరాలు కూడా ఉన్నాయి. రెండు లెక్కలు కలపలేం; అందిన డబ్బు, బాకీ ఇప్పుడు నిర్ధారించము.",unbalanced:"ఆర్డర్ లెక్క నిర్ధారణ కాలేదు. మొత్తాలు చూపము.",held:"ఎంచుకున్న ఆర్డర్ మారింది లేదా నిర్ధారించలేకపోయాం. జాబితా మళ్లీ చూడండి.",reviewLedger:"డబ్బు నమోదు చేసే ముందు ఆర్డర్ లెక్క చూడండి.",reviewCancelled:"మరో చెల్లింపుకు ముందు రద్దు లేదా తిరిగి ఇచ్చిన డబ్బు చూడండి.",reviewHandover:"ఆర్డర్ చూసి నిజంగా సరుకు ఇచ్చిన తర్వాత నమోదు చేయండి.",reviewCredit:"డబ్బు వసూలు లేదా నమోదు చేసే ముందు రావాల్సిన బాకీ చూడండి.",reviewSettled:"నమోదైన రావాల్సిన బాకీ లేదు. మరో చెల్లింపుకు ముందు పాత లెక్క చూడండి.",materials:"ఈ ఆర్డర్‌లోని వస్తువుకు సరుకు లెక్క",materialNote:"సరుకు నిల్వ మీ ఖాతా మొత్తానికి సంబంధించినది. ఒక వస్తువును ఎంచుకుంటే సరుకు నిల్వ కేటాయింపు కాదు, నిష్పత్తి నిర్ధారణ కాదు.",materialOpen:"ఈ వస్తువుకు సరుకు లెక్క చూడండి",noLines:"సరుకు లెక్కకు నిర్ధారించిన తేదీ, పరిమాణం ఉన్న వస్తువు ఏదీ అందుబాటులో లేదు."},
+ hi:{status:"दर्ज ऑर्डर की स्थिति",unknownStatus:"स्थिति पक्की नहीं",check:"इस ऑर्डर और भुगतान को जाँचें",source:"सिर्फ इस जुड़े ऑर्डर की दर्ज एंट्री, पूरे खाते का पैसा या स्टॉक नहीं।",received:"दर्ज शुद्ध प्राप्त पैसा",advance:"सुपुर्दगी से पहले मिला अग्रिम",owed:"दर्ज बाकी उधार",notOwed:"सुपुर्दगी से पहले लेज़र में बकाया तय नहीं हुआ। ऑर्डर की बाकी रकम को पक्का उधार न मानें।",total:"ऑर्डर की रकम",noEvents:"इस ऑर्डर लेज़र में अभी भुगतान दर्ज नहीं है।",handover:"सुपुर्दगी दर्ज हुई",notHandover:"इस लेज़र में सुपुर्दगी दर्ज नहीं",legacy:"पुरानी भुगतान जानकारी भी है। उसे इवेंट लेज़र से सुरक्षित रूप से नहीं जोड़ सकते; प्राप्त और बाकी रकम अभी नहीं दिखती।",unbalanced:"ऑर्डर का हिसाब पक्का नहीं हुआ। रकम नहीं दिखती।",held:"चुना ऑर्डर बदल गया है या पुष्ट नहीं हुआ। पहले दर्ज ऑर्डर की सूची फिर देखें।",reviewLedger:"पैसे दर्ज करने से पहले ऑर्डर लेज़र जाँचें।",reviewCancelled:"दूसरा भुगतान लेने से पहले रद्द या वापस किए पैसे की जाँच करें।",reviewHandover:"ऑर्डर जाँचें और असली सुपुर्दगी होने पर दर्ज करें।",reviewCredit:"वसूली या भुगतान दर्ज करने से पहले दर्ज बकाया जाँचें।",reviewSettled:"कोई दर्ज उधार बाकी नहीं। दूसरा भुगतान लेने से पहले ऑर्डर का हिसाब देखें।",materials:"इस ऑर्डर की दर्ज चीज़ों के लिए सामान जाँच",materialNote:"स्टॉक पूरे खाते का दर्ज स्टॉक है। चीज़ चुनने से स्टॉक आरक्षित या अनुपात पक्का नहीं होता।",materialOpen:"इस चीज़ के लिए सामान जाँचें",noLines:"सामान जाँच के लिए पक्की तारीख़ और मान्य मात्रा वाली चीज़ उपलब्ध नहीं है।"},
+} as const;
 type Props={locale:Locale; token:string; ownerId:string; venture:VentureCaseResponse; allowLink:boolean; currentVisit:()=>boolean; onOpenOperating:(task:WorkspaceTask,order?:WorkspaceOrder)=>void; onUpdated:(row:VentureCaseResponse)=>void};
 const validId=(s:unknown):s is string=>typeof s==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(s);
 const positive=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>0;
@@ -94,15 +103,17 @@ export function workspaceNext(venture:VentureCaseResponse):"work"|"sell"|"channe
 }
 const safeDetail=(v:string,max:number)=>v.trim().length<=max&&!/[\p{Cc}\p{Cf}]|https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|\p{Nd}{7,}/u.test(v.trim());
 export default function VentureOperatingContinuation({locale,token,ownerId,venture,allowLink,currentVisit,onOpenOperating,onUpdated}:Props){
-  const w=words[locale],alive=useRef(false),request=useRef<AbortController|null>(null),lease=useRef<object>({});
+  const w=words[locale],ow=orderWords[locale],alive=useRef(false),request=useRef<AbortController|null>(null),lease=useRef<object>({});
   const current=useRef(currentVisit);useLayoutEffect(()=>{current.current=currentVisit},[currentVisit]);
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[workspace,setWorkspace]=useState<Workspace|null>(null);
   const [choice,setChoice]=useState(""),[checked,setChecked]=useState(false),[review,setReview]=useState<Choice|null>(null);
   const [message,setMessage]=useState<"held"|"saved"|null>(null);
+  const [orderDetail,setOrderDetail]=useState<{choice:Choice; context:LinkedOrderContext|null}|null>(null);
+  function clearOrderDetail(){setOrderDetail(null);}
   const [editField,setEditField]=useState<EditableField|null>(null),[editValue,setEditValue]=useState(""),[editReview,setEditReview]=useState(false),[editConfirmed,setEditConfirmed]=useState(false),[editHeld,setEditHeld]=useState(false);
   const witness=useRef<string|null>(null);
   function resetEdit(){setEditField(null);setEditValue("");setEditReview(false);setEditConfirmed(false);setEditHeld(false);}
-  function clearPrivate(){retire();witness.current=null;setOpen(false);setBusy(false);setWorkspace(null);setMessage(null);resetChoice();resetEdit();}
+  function clearPrivate(){retire();witness.current=null;setOpen(false);setBusy(false);setWorkspace(null);setMessage(null);clearOrderDetail();resetChoice();resetEdit();}
 
   const retire=()=>{lease.current={};request.current?.abort();request.current=null};
   useLayoutEffect(()=>{
@@ -119,7 +130,7 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
   function resetChoice(){setChoice("");setChecked(false);setReview(null)}
   async function load(){
     if(!allowLink)return;
-    const c=begin();if(!c)return;lease.current={};setOpen(true);setWorkspace(null);setMessage(null);resetChoice();resetEdit();
+    const c=begin();if(!c)return;lease.current={};setOpen(true);setWorkspace(null);setMessage(null);clearOrderDetail();resetChoice();resetEdit();
     try{await ownerChecked(c);const response=await apiClient.getVentureOrderWorkspace(venture.venture_id,token,c.signal);await ownerChecked(c);
       if(valid(c)){if(!admitted(response,venture))throw Error("Held");setWorkspace(response)}
     }catch{if(valid(c))setMessage("held")}
@@ -127,7 +138,7 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
   }
   async function submit(){
     if(!allowLink||!checked||!review||!workspace||lease.current!==renderLease||!workspace.available_orders.includes(review))return;
-    const c=begin();if(!c)return;lease.current={};setChecked(false);setReview(null);setMessage(null);
+    const c=begin();if(!c)return;lease.current={};setChecked(false);setReview(null);setMessage(null);clearOrderDetail();
     try{
       await ownerChecked(c);const result=await apiClient.linkExistingVentureOrder(venture.venture_id,{order_id:review.order_id,expected_case_revision:venture.case_revision,
         expected_order_version:review.order_version,founder_confirmed:true},token,c.signal);
@@ -141,11 +152,42 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
     }catch{if(valid(c)){setWorkspace(null);setMessage("held")}}
     finally{if(valid(c)){request.current=null;setBusy(false)}}
   }
+  async function readLinkedOrder(choice:Choice){
+    if(!allowLink||!workspace?.linked_orders.includes(choice)||witness.current!==csrfValue())return;
+    const c=begin();if(!c)return;lease.current={};clearOrderDetail();
+    try{
+      await ownerChecked(c);
+      const raw=await apiClient.getVentureLinkedOrderDetail(venture.venture_id,choice.order_id,token,c.signal);
+      await ownerChecked(c);
+      if(valid(c))setOrderDetail({choice,context:admitLinkedOrderContext(raw,venture,choice)});
+    }catch{if(valid(c))setOrderDetail({choice,context:null});}
+    finally{if(valid(c)){request.current=null;setBusy(false);}}
+  }
+  function orderStatus(o:Choice){return ["draft","confirmed","fulfilled","cancelled","refunded"].includes(o.order_status)?humanizeOrderStatus(o.order_status,locale):ow.unknownStatus}
+  function orderContext(context:LinkedOrderContext,choice:Choice){
+    const p=context.detail.projection;
+    const next=linkedOrderNext(context);
+    return <div className="space-y-2 rounded-lg border border-borderSubtle p-3" data-testid={"venture-linked-order-detail-"+choice.order_id}>
+      <p className="text-sm text-inkMuted">{ow.source}</p>
+      {p?<><p>{ow.total}: <strong data-testid="venture-order-total">{formatPaise(p.order_total_paise,locale)}</strong></p>
+        <p>{p.handover_completed?ow.received:ow.advance}: <strong data-testid="venture-order-received">{formatPaise(p.physical_cash_received_paise+p.digital_received_paise,locale)}</strong></p>
+        {!p.event_count&&<p role="note">{ow.noEvents}</p>}
+        <p>{p.handover_completed?ow.handover:ow.notHandover}</p>
+        {p.handover_completed?<p>{ow.owed}: <strong data-testid="venture-order-owed">{formatPaise(p.outstanding_credit_paise,locale)}</strong></p>:
+          <p data-testid="venture-order-owed-unestablished">{ow.notOwed}</p>}
+      </>:<p role="status" data-testid="venture-order-ledger-held">{context.detail.ledger_basis==="legacy_payment_fields_held"?ow.legacy:ow.unbalanced}</p>}
+      <p className="font-semibold" data-testid="venture-order-next-action">{ow[next]}</p>
+      {context.lines.length>0?<div className="space-y-2"><h6 className="font-semibold">{ow.materials}</h6><p className="text-sm text-inkMuted">{ow.materialNote}</p>
+        {context.lines.map(line=><button type="button" key={line.index} data-testid={"venture-order-material-line-"+line.index} disabled={busy} className={css+" text-start"} onClick={()=>navigate("stock",choice,line)}>{ow.materialOpen}: {line.item} · {line.quantity} {line.unit}</button>)}</div>:
+        <p className="text-sm text-inkMuted">{ow.noLines}</p>}
+    </div>
+  }
   function label(o:Choice){return o.customer_label+" · "+(o.scheduled_for??w.unspecified)}
-  function navigate(task:WorkspaceTask,linked?:Choice){
+  function navigate(task:WorkspaceTask,linked?:Choice,line?:LinkedMaterialLine){
     if(!live()||request.current||token!==COOKIE_SESSION_SENTINEL||!csrfValue())return;
     if(linked&&(!workspace?.linked_orders.includes(linked)||witness.current!==csrfValue()))return;
-    onOpenOperating(task,linked?{orderId:linked.order_id,label:label(linked)}:undefined);
+    if(line&&(task!=="stock"||!linked||orderDetail?.choice!==linked||!orderDetail.context?.lines.includes(line)))return;
+    onOpenOperating(task,linked?{orderId:linked.order_id,label:label(linked),...(line?{materialLine:line}:{})}:undefined);
   }
   function startEdit(){
     if(!allowLink||!live()||request.current)return;
@@ -162,7 +204,7 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
       await ownerChecked(c);if(!valid(c))return;
       if(updated.venture_id!==venture.venture_id||updated.id!==venture.id||updated.case_revision!==venture.case_revision+1||updated.status!==venture.status||updated[field]!==value||updated.label!==venture.label||updated.entry_mode!==venture.entry_mode||updated.business_category!==venture.business_category||updated.authored_text!==venture.authored_text||(["work_place","sell_place","channel"] as const).some(k=>k!==field&&(updated[k]??null)!==(venture[k]??null)))throw Error("Held");
       onUpdated(updated);
-    }catch{if(valid(c)){setEditHeld(true);setWorkspace(null);setOpen(false);}}
+    }catch{if(valid(c)){setEditHeld(true);setWorkspace(null);clearOrderDetail();setOpen(false);}}
     finally{if(valid(c)){request.current=null;setBusy(false);}}
   }
   return <section className="rounded-xl border border-primary/40 bg-surfaceRaised p-3 space-y-2" data-testid="venture-operating-continuation">
@@ -188,7 +230,11 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
       {message&&<p role="status" data-testid="venture-order-link-status">{w[message]}</p>}
       <button type="button" className={css} disabled={busy} onClick={()=>void load()}>{w.refresh}</button>
       {workspace&&<><h6 className="font-semibold">{w.linked}</h6>
-        {workspace.linked_orders.length?<ul className="space-y-2">{workspace.linked_orders.map(o=><li key={o.order_id}><span>{label(o)}</span><button type="button" className={css} data-testid={"venture-linked-order-"+o.order_id} disabled={busy} onClick={()=>navigate("orders",o)}>{w.openOrder}</button></li>)}</ul>:<p>{w.noLinks}</p>}
+        {workspace.linked_orders.length?<ul className="space-y-2">{workspace.linked_orders.map(o=><li key={o.order_id} className="space-y-2 border rounded-xl p-3"><strong>{label(o)}</strong>
+          <p>{ow.status}: {orderStatus(o)}</p>
+          <button type="button" className={css+" bg-primarySoft text-primary"} data-testid={"venture-linked-order-check-"+o.order_id} disabled={busy} onClick={()=>void readLinkedOrder(o)}>{ow.check}</button>
+          {orderDetail?.choice===o&&(orderDetail.context?orderContext(orderDetail.context,o):<p role="status" data-testid="venture-order-detail-held">{ow.held}</p>)}
+          <button type="button" className={css} data-testid={"venture-linked-order-"+o.order_id} disabled={busy} onClick={()=>navigate("orders",o)}>{w.openOrder}</button></li>)}</ul>:<p>{w.noLinks}</p>}
         {workspace.limited&&<p>{w.limited}</p>}
         {workspace.available_orders.length===0?<p>{w.noOrders}</p>:review?
           <div className="space-y-2 border rounded-xl p-3" data-testid="venture-order-link-review">

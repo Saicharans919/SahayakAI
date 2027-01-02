@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.schemas.decision_receipt import ReceiptLanguage, ScenarioEstimateRequest
+from app.schemas.domain import OrderLedgerProjectionResponse
 
 VentureEntryMode = Literal["challenge_idea", "discover_skill", "existing_operator"]
 VentureCaseStatus = Literal["active", "paused", "revoked"]
@@ -146,3 +147,23 @@ class VentureOrderLinkResponse(BaseModel):
     order_id: UUID
     linked_case_revision: int
     already_linked: bool
+
+
+class VentureLinkedMaterialLine(BaseModel):
+    """Admitted recorded output line; never a stock reservation or recipe."""
+
+    line_index: int
+    item: str
+    unit: str
+    quantity: str
+
+
+class VentureLinkedOrderDetail(BaseModel):
+    """One owner-scoped linked order and its actual append-only ledger projection."""
+
+    venture_id: UUID
+    case_revision: int
+    order: VentureOrderChoice
+    ledger_basis: Literal["event_ledger", "legacy_payment_fields_held", "projection_held"]
+    projection: OrderLedgerProjectionResponse | None
+    material_lines: list[VentureLinkedMaterialLine]

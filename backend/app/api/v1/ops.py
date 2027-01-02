@@ -980,6 +980,12 @@ async def preview_material_need(body: ReviewedMaterialRequest,
             .select_from(Order).join(InventoryStock, InventoryStock.founder_id==Order.founder_id)
             .where(Order.founder_id==founder_id,Order.id==body.order_id,
                    Order.record_version==body.order_version,Order.status=="confirmed",Order.scheduled_for==body.work_day,
+                   # Ordinary event-ledger handover need not update the legacy
+                   # Order.status. Never admit a preparation check afterward.
+                   ~select(OrderLedgerEvent.id).where(
+                       OrderLedgerEvent.founder_id==founder_id, OrderLedgerEvent.order_id==Order.id,
+                       OrderLedgerEvent.event_type=="handover_settlement",
+                   ).exists(),
                    InventoryStock.founder_id==founder_id,InventoryStock.id==body.stock_id,
                    InventoryStock.record_version==body.stock_version))).one_or_none()
         if found is None:raise _shopping_review("SHOPPING_RECORDS_REVIEW_REQUIRED")

@@ -45,7 +45,7 @@ async def test_saved_case_order_link_roundtrip_isolated_and_replay(api_client, r
 
     async def create_order(user, label):
         response = await api_client.post("/v1/ops/orders", headers={**adult, **user["headers"]}, json={
-            "customer_label": label, "items": [{"name": "Pack", "qty": 1}],
+            "customer_label": label, "items": [{"name": "Pack", "qty": 1, "unit": "pack"}],
             "total_amount_inr": "300.00", "status": "confirmed",
             "business_category": "retail_vending", "unit_label": "pack",
             "operation_id": "op-" + str(uuid4()),
@@ -83,6 +83,9 @@ async def test_saved_case_order_link_roundtrip_isolated_and_replay(api_client, r
     assert (await api_client.post(path + "/order-links", headers=headers, json={**link, "order_id": foreign["id"]})).status_code == 404
     assert (await api_client.post(foreign_path + "/order-links", headers=headers, json=link)).status_code == 404
     assert (await api_client.get(path + "/order-workspace", headers=headers)).json()["linked_orders"] == []
+    detail_path = path + "/order-workspace/" + own["id"]
+    assert (await api_client.get(detail_path, headers=headers)).status_code == 404
+
 
     result = await api_client.post(path + "/order-links", headers=headers, json=link)
     assert result.status_code == 200, result.text
@@ -97,6 +100,52 @@ async def test_saved_case_order_link_roundtrip_isolated_and_replay(api_client, r
     assert after.json()["available_orders"] == []
     assert (await api_client.get(path2 + "/order-workspace", headers=headers)).json()["available_orders"] == []
     assert (await api_client.get("/v1/ops/orders", headers=headers)).json() == original_order_list.json()
+    detail = await api_client.get(detail_path, headers=headers)
+    assert detail.status_code == 200 and "no-store" in detail.headers["Cache-Control"]
+    first_detail = detail.json()
+    assert first_detail["order"]["order_id"] == own["id"] and first_detail["case_revision"] == 1
+    assert first_detail["ledger_basis"] == "event_ledger" and first_detail["projection"]["event_count"] == 0
+    assert first_detail["material_lines"] == [{"line_index": 0, "item": "Pack", "unit": "pack", "quantity": "1"}]
+    assert (await api_client.get(path2 + "/order-workspace/" + own["id"], headers=headers)).status_code == 404
+    assert (await api_client.get(path + "/order-workspace/" + foreign["id"], headers=headers)).status_code == 404
+    assert (await api_client.get(foreign_path + "/order-workspace/" + foreign["id"], headers=headers)).status_code == 404
+
+    # A real read-only material recipe works before handover.
+    inventory = await api_client.post("/v1/ops/inventory", headers=headers, json={
+        "ingredient_name": "Test input", "unit": "kg", "stock_on_hand": "3",
+        "per_meal_qty": "0", "unit_cost_inr": "10",
+    })
+    assert inventory.status_code == 201, inventory.text
+    stock = inventory.json()
+    recipe = {"basis": "reviewed_material_v1", "order_id": own["id"],
+        "order_version": own["record_version"], "line_index": 0, "stock_id": stock["id"],
+        "stock_version": stock["record_version"], "work_day": own["scheduled_for"],
+        "recipe": {"output_quantity": "1", "output_unit": "pack", "material_quantity": "2",
+                   "material_unit": "kg", "confirmed_same_output_material_and_site": True}}
+    before_prep = await api_client.post("/v1/ops/shopping-list", headers=headers, json=recipe)
+    assert before_prep.status_code == 200 and before_prep.json()["required_material"] == "2"
+    events = "/v1/ops/orders/" + own["id"] + "/events"
+    advance = await api_client.post(events, headers=headers, json={"operation_id": "op-" + str(uuid4()),
+        "event_type": "advance", "amount_paise": 5000, "payment_channel": "cash"})
+    assert advance.status_code == 201, advance.text
+    after_advance = (await api_client.get(detail_path, headers=headers)).json()
+    assert after_advance["projection"]["physical_cash_received_paise"] == 5000
+    assert after_advance["projection"]["handover_completed"] is False
+    assert after_advance["projection"]["outstanding_credit_paise"] == 0
+    handover = await api_client.post(events, headers=headers, json={"operation_id": "op-" + str(uuid4()),
+        "event_type": "handover_settlement", "amount_paise": 30000, "payment_channel": "mixed",
+        "allocation": {"advance_applied_paise": 5000, "cash_paise": 10000, "digital_paise": 0,
+                       "credit_paise": 15000}})
+    assert handover.status_code == 201, handover.text
+    after_handover = (await api_client.get(detail_path, headers=headers)).json()
+    # Ordinary handover leaves the legacy order 'confirmed' in the current
+    # runtime. The canonical linked context must still refuse preparation.
+    assert after_handover["order"]["order_status"] == "confirmed"
+    assert after_handover["projection"]["physical_cash_received_paise"] == 15000
+    assert after_handover["projection"]["outstanding_credit_paise"] == 15000
+    assert after_handover["projection"]["handover_completed"] is True and after_handover["material_lines"] == []
+    assert (await api_client.post("/v1/ops/shopping-list", headers=headers, json=recipe)).status_code == 409
+
     rev = await api_client.patch(path, headers=headers, json={"expected_case_revision": 1, "status": "paused"})
     assert rev.status_code == 200, rev.text
     assert (await api_client.post(path + "/order-links", headers=headers, json={**link, "expected_case_revision": 2})).status_code == 409
@@ -187,3 +236,71 @@ async def test_route_transaction_and_case_order_identity(monkeypatch, mode):
             params = statement.compile().params
             assert params["founder_id"] == founder and params["venture_id"] == venture
             assert params["entity_id"] == order and params["entity_type"] == "order"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_link_detail_distinguishes_canonical_credit_advance_and_legacy_overlap(legacy):
+    from datetime import date
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from app.api.v1.venture_cases import _linked_order_detail
+    oid, vid = uuid4(), uuid4()
+    order = SimpleNamespace(id=oid, customer_label="Test buyer", status="confirmed", record_version=1,
+        scheduled_for=date(2027, 1, 2), advance_paid=Decimal("10") if legacy else Decimal(0),
+        amount_paid=Decimal(0), udhaar_due=Decimal(0), total_amount=Decimal("300"),
+        items_json=[{"name": "Pack", "unit": "pack", "qty": 2}, {"name": "Bad", "unit": "pack", "qty": 0.5},
+                    {"name": "Bad", "unit": "kg", "qty": True}, {"name": "Grain", "unit": "kg", "qty": "1.250"}])
+    link = SimpleNamespace(case_revision=1)
+    ev = SimpleNamespace(id=uuid4(), event_type="advance", amount_paise=5000, payment_channel="cash",
+                         allocation_json={}, linked_event_id=None)
+    detail = _linked_order_detail(order, link, [ev], vid, 2)
+    if legacy:
+        assert detail.ledger_basis == "legacy_payment_fields_held" and detail.projection is None
+        assert detail.material_lines == []
+        return
+    assert detail.ledger_basis == "event_ledger" and detail.projection.physical_cash_received_paise == 5000
+    assert not detail.projection.handover_completed
+    assert [line.line_index for line in detail.material_lines] == [0, 3]
+    handed = SimpleNamespace(id=uuid4(), event_type="handover_settlement", amount_paise=30000,
+        payment_channel="mixed", linked_event_id=None,
+        allocation_json={"advance_applied_paise": 5000, "cash_paise": 10000, "digital_paise": 0, "credit_paise": 15000})
+    detail = _linked_order_detail(order, link, [ev, handed], vid, 2)
+    assert detail.projection.physical_cash_received_paise == 15000
+    assert detail.projection.outstanding_credit_paise == 15000
+    assert detail.projection.handover_completed and detail.material_lines == []
+
+
+@pytest.mark.asyncio
+async def test_link_detail_query_requires_composite_link_even_for_owned_order(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from fastapi import Response
+
+    from app.api.v1 import venture_cases as route
+    from app.core.exceptions import SahayakError
+
+    owner, case, order, sid = [uuid4() for _ in range(4)]
+    req = SimpleNamespace(state=SimpleNamespace(auth_mode="cookie", session_id=sid,
+        session_token_hash="a"*64, permission_epoch=1))
+    monkeypatch.setattr(route, "require_adult_audience", lambda _: None)
+    monkeypatch.setattr(route, "_current_reviewed_plan_scope", AsyncMock(return_value=(1, "active")))
+    query = []
+    async def execute(stmt):
+        query.append(stmt)
+        return SimpleNamespace(all=lambda: [])
+    @asynccontextmanager
+    async def tx(o, c):
+        assert (o, c) == (owner, case)
+        yield SimpleNamespace(execute=execute)
+    monkeypatch.setattr(route, "founder_venture_rls_transaction", tx)
+    with pytest.raises(SahayakError) as exc:
+        await route.get_venture_linked_order_detail(case, order, req, Response(), owner)
+    assert exc.value.status_code == 404
+    assert len(query) == 1
+    sql = str(query[0])
+    assert "venture_case_links.venture_id" in sql and "venture_case_links.founder_id" in sql
+    assert "orders.founder_id" in sql and "order_ledger_events.founder_id" in sql
+    assert {owner, case, order, "order"} <= set(query[0].compile().params.values())

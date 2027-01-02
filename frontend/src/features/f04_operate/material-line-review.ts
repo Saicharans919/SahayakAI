@@ -2,6 +2,9 @@ import type { OrderResponse } from "../../api/client";
 import { recordedCivilDay } from "./recorded-operation-date";
 export type MaterialSource={id:string;name:string;unit:string;recorded:number|null;version:number};
 export type OutputSource={id:string;version:number;index:number;day:string;item:string;unit:string;quantity:string;ordinal:number};
+/** Exact recorded line identity carried from a linked case/order detail. */
+export type LinkedMaterialLine=Readonly<Omit<OutputSource,"ordinal">>;
+export type LinkedMaterialTarget=Readonly<LinkedMaterialLine&{ventureId:string;caseRevision:number}>;
 export type MaterialRequest={basis:"reviewed_material_v1";order_id:string;order_version:number;line_index:number;stock_id:string;stock_version:number;work_day:string;
  recipe:{output_quantity:string;output_unit:string;material_quantity:string;material_unit:string;confirmed_same_output_material_and_site:true}};
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -29,6 +32,23 @@ function availableMaterialOrders(orders:readonly OrderResponse[]):OutputSource[]
 }
 export function materialOrders(orders:readonly OrderResponse[],day:string):OutputSource[]{
  return recordedCivilDay(day)?availableMaterialOrders(orders).filter(line=>line.day===day):[];
+}
+/** Re-admit a bounded line from the private linked-order detail response. */
+export function linkedMaterialLine(order:{order_id:unknown;order_version:unknown;scheduled_for:unknown;order_status:unknown},line:{line_index:unknown;item:unknown;unit:unknown;quantity:unknown}):LinkedMaterialLine|null{
+ const day=recordedCivilDay(order.scheduled_for);
+ if(typeof order.order_id!=="string"||!uuid.test(order.order_id)||!ver(order.order_version)||order.order_status!=="confirmed"||!day||
+    typeof line.line_index!=="number"||!Number.isInteger(line.line_index)||line.line_index<0||line.line_index>499||
+    !clear(line.item,160)||!clear(line.unit,30)||typeof line.quantity!=="string")return null;
+ const q=quantity(line.quantity,line.unit,false);
+ return q===null?null:Object.freeze({id:order.order_id,version:order.order_version,index:line.line_index,day,item:line.item,unit:line.unit,quantity:q});
+}
+export function sameMaterialLine(a:LinkedMaterialLine,b:LinkedMaterialLine):boolean{
+ return a.id===b.id&&a.version===b.version&&a.index===b.index&&a.day===b.day&&a.item===b.item&&a.unit===b.unit&&
+  quantity(a.quantity,a.unit,false)!==null&&quantity(b.quantity,b.unit,false)!==null&&million(a.quantity)===million(b.quantity);
+}
+export function matchLinkedMaterialLine(orders:readonly OrderResponse[],line:LinkedMaterialLine):OutputSource|null{
+ const matches=materialOrders(orders,line.day).filter(x=>sameMaterialLine(x,line));
+ return matches.length===1?matches[0]!:null;
 }
 export function materialOrderDays(orders:readonly OrderResponse[]):string[]{
  return [...new Set(availableMaterialOrders(orders).map(line=>line.day))].sort();
