@@ -195,10 +195,11 @@ class DisposableDatabase:
 class ClosedIngress:
     """No listening socket. Even in-process requests cannot reach writes or other gateways."""
 
-    def __init__(self, app, *, voice=False, cash=False):
+    def __init__(self, app, *, voice=False, cash=False, react=False):
         self.app = app
         self.voice = voice is True
         self.cash = cash is True
+        self.react = react is True
 
     async def __call__(self, scope, receive, send):
         from starlette.responses import Response
@@ -209,6 +210,13 @@ class ClosedIngress:
                                                      BASE + "/synthetic-session-status"}
                                             or re.fullmatch(BASE + r"/cases/[A-Za-z0-9._:-]{1,120}", path)))
                    or (method == "DELETE" and path == BASE + "/synthetic-session"))
+        if self.react:
+            # Only the separate private React operator window needs these
+            # canonical account bootstrap/read and single-session logout paths.
+            allowed = allowed or (method == "GET" and path in {
+                "/v1/config/bootstrap", "/v1/auth/me", "/v1/context/business-profile",
+                "/v1/context/capital-firewall", "/v1/consents",
+            }) or (method == "POST" and path == "/v1/auth/logout" and not scope.get("query_string"))
         if self.voice and method == "POST":
             from scripts.local_synthetic_voice import PREFIX
             allowed = allowed or path in {PREFIX + "/transcribe", PREFIX + "/listen", PREFIX + "/revoke"}
@@ -233,6 +241,7 @@ class Proof:
         self.dispatched = 0
         self.closed = False
         self.hold = None
+        self.wire_capture = None  # private React bridge only, never persisted
 
     async def request(self, method, path, *, expected=200, schema=None, body=None, scoped=False, response_limit=524288):
         from app.services.gateways.interfaces import strict_founder_json
@@ -277,7 +286,10 @@ class Proof:
         require(response.headers.get("Cache-Control") == "private, no-store", "cache_contract")
         require(response.headers.get("Content-Type", "").split(";")[0] == "application/json", "content_contract")
         parsed = strict_founder_json(response.content, response_limit)
-        return schema.model_validate_json(response.content, strict=True) if schema else parsed
+        result = schema.model_validate_json(response.content, strict=True) if schema else parsed
+        if self.wire_capture is not None:
+            self.wire_capture(method, path, response)
+        return result
 
     async def login(self, password):
         result = await self.request("POST", "/v1/auth/login", body={"phone": PHONE, "password": password})
@@ -503,6 +515,10 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, b
     from scripts.local_synthetic_voice import LocalVoiceProof
     require(type(db) is DisposableDatabase, "owned_db_required")
     db.assert_owned(settings)
+    react = bool(browser is not None and getattr(browser, "react_session", False))
+    if react:
+        from scripts.founder_react_browser import ReactBrowser
+        require(type(browser) is ReactBrowser and not db.voice and voice is None, "react_mode_invalid")
     require(db.browser == (browser is not None) and (not db.offline or db.browser), "browser_mode_invalid")
     require((voice is None and not db.voice) or (type(voice) is LocalVoiceProof and db.voice), "voice_mode_invalid")
     if voice is not None:
@@ -584,14 +600,17 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, b
         if browser is not None:
             browser.mount_cash(app, db, voice)
         async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=ClosedIngress(app, voice=db.voice, cash=db.browser), raise_app_exceptions=False),
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=ClosedIngress(app, voice=db.voice, cash=db.browser, react=react), raise_app_exceptions=False),
                                          base_url=db.origin, trust_env=False, follow_redirects=False,
                                          headers={"Origin": db.origin, "X-Sahayak-Audience": "adult"}) as client:
                 proof = Proof(client, offline=db.offline, console=not db.browser)
                 try:
-                    await proof.login(password)
-                    await proof.open()
-                    if browser is not None:
+                    if react:
+                        await browser.run_react(proof, admin, password)
+                    else:
+                        await proof.login(password)
+                        await proof.open()
+                    if browser is not None and not react:
                         try:
                             await browser.run(proof, admin, voice)
                         finally:
@@ -615,12 +634,14 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, b
                         await proof.advance(choices[int(selection) - 1][1])
                 except BaseException:
                     try:
-                        await proof.close()
+                        if not proof.closed:
+                            await proof.close()
                     except Exception:
                         print("Synthetic close unconfirmed; local process/container cleanup follows.", file=sys.stderr)
                     raise
                 else:
-                    await proof.close()
+                    if not proof.closed:
+                        await proof.close()
     finally:
         voice_failure = None
         already_held = sys.exc_info()[0] is not None
@@ -648,7 +669,8 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, b
                     events = (await conn.execute(text("SELECT founder_id,event_type,model_version,payload_json "
                                                       "FROM audit_events"))).all()
                     require(all(row.founder_id == OWNER and row.event_type in
-                                {"founder_logged_in", ATTEMPT_AUDIT_EVENT} for row in events), "unexpected_audit")
+                                ({"founder_logged_in", ATTEMPT_AUDIT_EVENT, "founder_logged_out"} if react
+                                 else {"founder_logged_in", ATTEMPT_AUDIT_EVENT}) for row in events), "unexpected_audit")
                     attempts = [row for row in events if row.event_type == ATTEMPT_AUDIT_EVENT]
                     reserved = len(attempts)
                     require(reserved <= CAP and (proof is None or reserved <= proof.dispatched), "durable_cap")
@@ -680,7 +702,16 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, b
             await admin.dispose()
         if voice_failure is not None and not already_held:
             raise voice_failure
-    require(proof is not None and bool(proof.history) and proof.closed, "no_admitted_actual_turn")
+    if react and db.offline:
+        require(proof is not None and proof.lease is None and not proof.history and proof.dispatched == 0
+                and browser.report.get("offline_live_gate_held") is True
+                and browser.report.get("logout_verified") is True, "react_offline_gate")
+    else:
+        require(proof is not None and bool(proof.history) and proof.closed, "no_admitted_actual_turn")
+        if react:
+            require(len(proof.history) == CAP and browser.report.get("ui_admitted_turns") == CAP
+                    and proof.projection.get("roadmap") and browser.report.get("logout_verified") is True,
+                    "react_actual_journey_incomplete")
 
 
 def add_provider_options(parser):

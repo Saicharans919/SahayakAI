@@ -36,7 +36,7 @@ def stage(root: Path, target: Path):
         "features.yaml", "policy_corpus/rules_seed.json", "backend/alembic.ini", "backend/docker/init-db.sql",
         "backend/docker/hardening_triggers.sql", "backend/scripts/apply_hardening_sql.py",
         "backend/scripts/prove_synthetic_gemini.py", "backend/scripts/local_synthetic_voice.py",
-        "backend/scripts/founder_browser.py", "backend/tests/__init__.py",
+        "backend/scripts/founder_browser.py", "backend/scripts/founder_react_browser.py", "backend/tests/__init__.py",
         "backend/tests/fixtures/private_planner_cash.py", "backend/tests/fixtures/private_planner_voice.py",
         "backend/tests/fixtures/planner_joined_ci.py",
         "backend/tests/contract/test_private_planner_cash_fixture.py",
@@ -64,22 +64,33 @@ def run(private):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     runner.add_provider_options(parser)
     parser.add_argument("--check", choices=("typed", "voice"), help="Headless offline browser verification")
+    parser.add_argument("--react", action="store_true", help="Private real React typed operator bridge; no hosted service")
     parser.add_argument("--record", type=Path, help="New private output directory for a terminal-operated live Chrome run")
     parser.add_argument("--approved-local-key", action="store_true",
                         help="Use only the explicitly approved checkout GEMINI_API_KEY instead of the hidden prompt")
     args = parser.parse_args()
     env = runner.isolated_env()
     live = validate_options(args)
+    if args.react:
+        runner.require(not args.approved_local_key and not args.actual_synthetic_voice
+                       and args.reviewed_voice_wav is None and args.reviewed_voice_sha256 is None
+                       and ((args.check == "typed" and not live) or (live and args.record)),
+                       "react_typed_hidden_key_only")
     if args.approved_local_key:
         print("Key source selected: only the repo-root GEMINI_API_KEY, without interpolation or other settings.")
     if args.record:
         print("Record admitted synthetic screens and a run report. Review each screenshot before selecting a terminal action.")
     raw = runner.authorize(args, browser=True) if live else None
     if not live:
-        print("OFFLINE rehearsal: fixture responses and test PCM only. No provider.", flush=True)
-    voice_enabled = args.actual_synthetic_voice or (not live and args.check != "typed")
+        print("OFFLINE React transport: actual local ASGI/auth, live gate must HOLD. No provider." if args.react else
+              "OFFLINE rehearsal: fixture responses and test PCM only. No provider.", flush=True)
+    voice_enabled = not args.react and (args.actual_synthetic_voice or (not live and args.check != "typed"))
     db = runner.DisposableDatabase(env, voice=voice_enabled, browser=True, offline=not live)
-    browser = Browser(ROOT, env, args.check, record=args.record)
+    if args.react:
+        from scripts.founder_react_browser import ReactBrowser
+        browser = ReactBrowser(ROOT, env, args.check, record=args.record)
+    else:
+        browser = Browser(ROOT, env, args.check, record=args.record)
     try:
         barrier = private / "revocations"
         barrier.touch(mode=0o600)
@@ -129,7 +140,7 @@ if __name__ == "__main__":
         elif "--check" in sys.argv:
             import traceback
             for frame in traceback.extract_tb(exc.__traceback__):
-                if Path(frame.filename).name in {"demo_founder.py", "founder_browser.py", "prove_synthetic_gemini.py"}:
+                if Path(frame.filename).name in {"demo_founder.py", "founder_browser.py", "founder_react_browser.py", "prove_synthetic_gemini.py"}:
                     print(f"{Path(frame.filename).name} {frame.name} line {frame.lineno}", file=sys.stderr)
         print(f"HELD ({code}). No retry or completion claim.", file=sys.stderr)
         raise SystemExit(1) from None

@@ -33,7 +33,7 @@ def checked_task(proof):
     return interaction.kind == "task" and interaction.task.status == "ready_to_review"
 
 
-async def cash_preview(proof, admin, fixture):
+async def cash_preview(proof, admin, fixture, *, wire=None):
     from app.schemas.decision_receipt import ScenarioEstimateResponse
     from app.schemas.founder_planner import FounderPlannerCaseDetail
     from app.services.gateways.interfaces import strict_founder_json
@@ -76,6 +76,8 @@ async def cash_preview(proof, admin, fixture):
     await proof.status(len(proof.history))
     await unchanged()
     await proof.counters(len(proof.history))
+    if wire is not None:
+        wire(response)  # validated canonical response for private React only
     return d.model_dump()
 
 
