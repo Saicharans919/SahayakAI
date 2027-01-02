@@ -86,7 +86,7 @@ export function GuidedContinuation({locale,stage,onDailyPractice,isCurrent,onOpe
   {stage==="review"&&<><h3 className="font-semibold">{w.title}</h3><p className="text-sm">{w.intro}</p>
    <details ref={disclosure} onToggle={e=>{if(!e.currentTarget.open&&current()){setPhase(0);setPlatform(null);}}}>
     <summary data-testid="local-founder-setup-toggle" className="flex min-h-[48px] cursor-pointer items-center font-semibold">{w.details}</summary>
-    <label className="block space-y-1">{w.choose}<select data-testid="local-founder-setup-phase" value={phase} className="min-h-[48px] min-w-0 w-full rounded-xl border border-borderStrong px-3"
+    <label className="block space-y-1">{w.choose}<select data-testid="local-founder-setup-phase" value={phase} className="min-h-[48px] min-w-0 w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-ink"
      onChange={e=>{const raw=Number(e.currentTarget.value);if(current()&&disclosure.current?.open&&Number.isInteger(raw)&&raw>=0&&raw<w.phases.length){setPhase(raw);setPlatform(null);}}}>
       {w.phases.map(([label],index)=><option key={index} value={index}>{label}</option>)}
      </select></label>
@@ -95,7 +95,7 @@ export function GuidedContinuation({locale,stage,onDailyPractice,isCurrent,onOpe
     {phase===9&&<div className="space-y-2" data-testid="local-founder-food-channel-choice">
       <p>{actionCopy.food}</p>
       <div className="grid gap-2" role="group" aria-label={actionCopy.food}>
-      {(["zomato","swiggy",null] as const).map(item=><button type="button" key={item??"none"} data-testid={"local-founder-food-channel-"+(item??"none")} aria-pressed={platform===item} className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-start text-ink" onClick={()=>{if(current()&&disclosure.current?.open&&phase===9)setPlatform(item)}}>{item==="zomato"?"Zomato":item==="swiggy"?"Swiggy":actionCopy.none}</button>)}
+      {(["zomato","swiggy",null] as const).map(item=><button type="button" key={item??"none"} data-testid={"local-founder-food-channel-"+(item??"none")} aria-pressed={platform===item} className={"min-h-[48px] rounded-xl border px-3 text-start font-semibold text-ink "+(platform===item?"border-primary bg-primarySoft ring-2 ring-primary":"border-borderStrong bg-surfaceRaised")} onClick={()=>{if(current()&&disclosure.current?.open&&phase===9&&platform!==item){live.current=null;setPlatform(item);}}}>{item==="zomato"?"Zomato":item==="swiggy"?"Swiggy":actionCopy.none}</button>)}
       </div>
       {platform&&<FoodDeliveryChannelResources platform={platform} language={locale}/>}
     </div>}

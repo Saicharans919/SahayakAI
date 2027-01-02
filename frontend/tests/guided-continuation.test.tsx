@@ -14,16 +14,16 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();history.repl
 const g=(s:string)=>screen.getByTestId("local-founder-"+s),q=(s:string)=>screen.queryByTestId("local-founder-"+s);
 const click=(s:string)=>fireEvent.click(g(s)),write=(s:string,value:string)=>fireEvent.change(g(s),{target:{value}});
 const callback=(s:string)=>{const node=g(s),prop=Object.keys(node).find(key=>key.startsWith("__reactProps$"))!;return (node as unknown as Record<string,{onClick:()=>void}>)[prop].onClick};
-async function reviewed(locale:typeof languages[number],mode:"discover"|"critique"){
+async function reviewed(locale:typeof languages[number],mode:"discover"|"critique", idea="Fictional bag repair",unit="bag",work="Kurnool district"){
  const network=vi.fn().mockRejectedValue(Error("No egress"));vi.stubGlobal("fetch",network);
  const storage=vi.spyOn(Storage.prototype,"setItem"),db=vi.fn();vi.stubGlobal("indexedDB",{open:db});
  render(<BlueprintApp/>);fireEvent.click(screen.getByTestId("start-select-"+locale));expect(screen.getByTestId("authenticated-test-notice")).toBeVisible();fireEvent.click(screen.getByTestId("audience-adult"));
  await screen.findByTestId("local-founder-route",{},{timeout:20000});
  click("mode-"+mode);
  if(mode==="discover"){click("skill-cook");click("skill-idea-0");click("buyer-open");click("buyer-hypothesis");click("buyer-review");expect(g("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");}
- else write("offer","Fictional bag repair");
- click("step-next");if(q("unit"))write("unit","bag");write("quantity","3");write("availableMinutes","120");write("minutesPerUnit","30");
- click("step-next");write("work","Kurnool district");click("cash-noSpend");click("review-offer");
+ else write("offer",idea);
+ click("step-next");if(q("unit"))write("unit",unit);write("quantity","3");write("availableMinutes","120");write("minutesPerUnit","30");
+ click("step-next");write("work",work);click("cash-noSpend");click("review-offer");
  expect(g("route")).toHaveAttribute("data-stage","review");
  const verifyNoIo=()=>{expect(network).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(db).not.toHaveBeenCalled();};
  return verifyNoIo;
@@ -71,17 +71,24 @@ it("ordinary main guided entry keeps the same no-account bridge",async()=>{
 
 for(const locale of languages){
  it("setup offers a direct permit check and opt-in food platform links; changing topic or hiding retires them "+locale,async()=>{
-  const noIo=await reviewed(locale,"critique");
+  const noIo=await reviewed(locale,"critique","Fictional home cloud kitchen, Zomato, ₹5000, no loan","meal","Markapur");
   const detail=g("setup-toggle").parentElement as HTMLDetailsElement;detail.open=true;
+  write("setup-phase","5");click("setup-open-check");
+  const cost=await screen.findByTestId("local-founder-cycle-cap",{},{timeout:20000});expect(cost).toBeVisible();expect(cost).toHaveFocus();expect(cost).toHaveValue("");
   write("setup-phase","8");click("setup-open-check");
   expect((g("review-details").parentElement as HTMLDetailsElement).open).toBe(true);
-  expect(g("permit-topic")).toHaveFocus();
+  expect(g("permit-topic")).toHaveFocus();expect(g("permit-topic")).toHaveAttribute("aria-expanded","true");
+  expect(screen.getByTestId("regional-public-links")).toBeVisible();
+  expect(screen.queryByTestId("regional-food-link")).toBeNull();
   write("setup-phase","9");expect(q("food-channel-choice")).not.toBeNull();
   expect(screen.queryByTestId("food-delivery-channel-resources")).toBeNull();
   click("food-channel-zomato");expect(g("food-channel-zomato")).toHaveAttribute("aria-pressed","true");
+  expect(screen.getByTestId("food-delivery-partner-app")).toHaveAttribute("href","https://play.google.com/store/apps/details?id=com.application.services.partner");
+  expect(screen.getByTestId("food-delivery-partner-terms")).toHaveAttribute("href","https://www.eternal.com/policies/online-ordering/");
   write("setup-phase","6");expect(q("food-channel-choice")).toBeNull();
   write("setup-phase","9");expect(g("food-channel-zomato")).toHaveAttribute("aria-pressed","false");
-  click("food-channel-swiggy");click("amounts-visibility");expect(q("food-channel-choice")).toBeNull();
+  click("food-channel-swiggy");expect(screen.getByTestId("food-delivery-partner-app")).toHaveAttribute("href","https://play.google.com/store/apps/details?id=in.swiggy.partnerapp");
+  expect(screen.queryByTestId("food-delivery-partner-terms")).toBeNull();click("amounts-visibility");expect(q("food-channel-choice")).toBeNull();
   click("amounts-visibility");const revealed=g("setup-toggle").parentElement as HTMLDetailsElement;revealed.open=true;write("setup-phase","9");expect(g("food-channel-swiggy")).toHaveAttribute("aria-pressed","false");noIo();
  });
 }

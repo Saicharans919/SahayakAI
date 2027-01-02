@@ -55,13 +55,13 @@ const clean: Panel = { open: false, draft: emptyPurchase, issue: false, checked:
 const founderOf = (panel: Panel) => panel.pair ? panel.pair.selection?.preview ?? null : previewOf(panel.founderChecked);
 
 export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend, cycleSelected, reviewCurrent, estimateRevision,
-    onCycleReview, salesSelected, onSelectSales, outputUnit, revisedSalesPrice, comparisonPlaces, comparisonAuthority, onComparedRoute, quotePort }: {
+    onCycleReview, salesSelected, onSelectSales, outputUnit, revisedSalesPrice, comparisonPlaces, comparisonAuthority, onComparedRoute, quotePort, openRequest }: {
   locale: CanvasLocale; basis: TrialCostBasis; gap?: StockQuoteSeed | null; isCurrent: () => boolean; onNoSpend?: () => void;
   cycleSelected: boolean; reviewCurrent: boolean; estimateRevision: number; onCycleReview: (authority: FirstCycleAuthority | null) => void;
   salesSelected: boolean; onSelectSales: () => void; outputUnit: string | null; revisedSalesPrice?: string;
   comparisonPlaces: ComparisonPlaces; comparisonAuthority: FirstCycleAuthority | null;
   onComparedRoute: (comparison: RouteComparison, route: ComparisonRoute) => void;
-  quotePort?: FixtureQuotePort;
+  quotePort?: FixtureQuotePort; openRequest?:object;
 }) {
   const reader = quotePort?.read ?? currentProcurementQuoteReader;
   const [panel, setPanel] = useState<Panel>(clean);
@@ -229,7 +229,7 @@ export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend,
         return { ...clean };
       })}>{c.noSpendAction}</button>}
     </div>}
-    <FirstCycleEstimate locale={locale} basis={basis} purchase={panel.draft} quoteReader={reader}
+    <FirstCycleEstimate openRequest={openRequest} locale={locale} basis={basis} purchase={panel.draft} quoteReader={reader}
       estimateRevision={estimateRevision} reviewCurrent={reviewCurrent} onCycleReview={onCycleReview}
       salesSelected={salesSelected} onSelectSales={onSelectSales} outputUnit={outputUnit} revisedSalesPrice={revisedSalesPrice}
       comparisonPlaces={comparisonPlaces} comparisonAuthority={comparisonAuthority} onComparedRoute={onComparedRoute}
