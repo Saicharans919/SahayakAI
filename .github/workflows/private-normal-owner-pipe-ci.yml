@@ -1,0 +1,64 @@
+name: Private ordinary-owner no-listener pipe (mock and provider-off only)
+on:
+  push:
+    branches: ["qa/jan2-private-pipe-ci-*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  private-pipe:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [mock, provider-off]
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sahayakai_normal_owner_ci
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sahayakai_normal_owner_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      APP_ENV: test
+      DATABASE_ADMIN_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/sahayakai_normal_owner_ci
+      DATABASE_URL: postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:55432/sahayakai_normal_owner_ci
+      SAHAYAK_RUN_PRIVATE_OWNER_PIPE_CI: "1"
+      SAHAYAK_OWNER_PIPE_MODE: ${{ matrix.mode }}
+      RUN_LIVE_GEMINI_TESTS: "0"
+      GEMINI_API_KEY: ""
+      SARVAM_API_KEY: ""
+      OPENAI_API_KEY: ""
+      BHASHINI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          uv python install 3.12
+          (cd backend && uv sync --all-extras)
+          (cd frontend && npm ci && npx playwright install --with-deps chromium)
+      - name: Prepare fresh disposable PostgreSQL 16
+        run: |
+          sed 's/ON DATABASE sahayakai TO/ON DATABASE sahayakai_normal_owner_ci TO/' backend/docker/init-db.sql | PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U postgres -d sahayakai_normal_owner_ci
+          (cd backend && uv run --no-sync alembic upgrade head && uv run --no-sync python scripts/apply_hardening_sql.py)
+      - name: Actual normal-owner React through serial pipe, no listener or provider
+        working-directory: backend
+        run: uv run --no-sync python -m tests.fixtures.private_owner_pipe_ci
