@@ -326,6 +326,7 @@ async def _call_turn(
 async def _run_all(
     db: DisposablePostgres, api_key: str, barrier_path: Path, report: dict[str, Any]
 ) -> dict[str, Any]:
+    raise RuntimeError("legacy_verifier_retired")
     os.chdir(BACKEND_ROOT)
     os.environ["POLICY_CORPUS_DIR"] = str(REPO_ROOT / "policy_corpus")
     os.environ["DOMAIN_PACKS_DIR"] = str(REPO_ROOT / "domain_packs")
