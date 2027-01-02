@@ -235,17 +235,41 @@ async def test_owner_scoped_operation_conflict_and_racing_existing_receipt(ledge
     )
 
 
-def profit(op="proposal-1-approval-1", price="50.00"):
+def profit(op="proposal-1-approval-1", price="50.00", omit=()):
+    plan = {
+        "operation_id": op,
+        "selling_price_per_unit_inr": price,
+        "unit_cost_inr": "35",
+        "units_per_day": 20,
+        "founder_hours_per_day": "4",
+        "fixed_daily_overhead_inr": "0",
+        "wastage_percent": "0",
+    }
     return CoFounderApplyRequest(
         apply_type="profit_plan",
         language_code="en",
-        profit_plan={
-            "operation_id": op,
-            "selling_price_per_unit_inr": price,
-            "unit_cost_inr": "35",
-            "units_per_day": 20,
-        },
+        profit_plan={key: value for key, value in plan.items() if key not in omit},
     )
+
+
+@pytest.mark.parametrize("omit", [
+    ("founder_hours_per_day",),
+    ("fixed_daily_overhead_inr",),
+    ("wastage_percent",),
+    ("founder_hours_per_day", "fixed_daily_overhead_inr", "wastage_percent"),
+])
+async def test_actual_profit_requires_explicit_review_before_transaction(ledger, monkeypatch, omit):
+    @asynccontextmanager
+    async def unexpected_transaction(_):
+        pytest.fail("Unreviewed profit plan must not open a write transaction")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(api, "founder_rls_transaction", unexpected_transaction)
+    with pytest.raises(SahayakError) as rejected:
+        await api.apply_cofounder_proposal(profit(omit=omit), OWNER)
+    assert rejected.value.status_code == 422
+    assert rejected.value.code == "PROFIT_REVIEW_REQUIRED"
+    assert not ledger.scenarios and not ledger.audit
 
 
 async def test_profit_operation_replays_exact_semantics_and_preserves_distinct_approvals(ledger):

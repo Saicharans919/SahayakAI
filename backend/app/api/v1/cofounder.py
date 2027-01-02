@@ -810,6 +810,18 @@ async def apply_cofounder_proposal(
                 message_hi="मुनाफा योजना विवरण आवश्यक है।",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+        # A reviewed actual profit record must not turn unreported inputs
+        # into default hours or zero costs/wastage. Explicit zero remains valid.
+        if can_persist and not {
+            "founder_hours_per_day", "fixed_daily_overhead_inr", "wastage_percent",
+        }.issubset(plan.model_fields_set):
+            raise SahayakError(
+                code="PROFIT_REVIEW_REQUIRED",
+                message_en="Review working hours, daily overhead and wastage before saving. Enter zero for costs or wastage if none.",
+                message_te="సేవ్ చేసే ముందు పని గంటలు, రోజువారీ అదనపు ఖర్చులు, వృథా వివరాలు నిర్ధారించండి. ఖర్చులు లేదా వృథా లేకపోతే సున్నా నమోదు చేయండి.",
+                message_hi="सेव करने से पहले काम के घंटे, रोज़ का अतिरिक्त खर्च और बर्बादी की पुष्टि करें। खर्च या बर्बादी न हो तो शून्य भरें।",
+                status_code=422,
+            )
         require_domain_enabled(plan.business_category)
         pack = get_domain_pack(plan.business_category)
         business_limit = Decimal("4000.00")

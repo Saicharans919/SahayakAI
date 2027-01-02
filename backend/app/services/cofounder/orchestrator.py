@@ -1693,7 +1693,7 @@ def _prefer_llm_reply(
     """llm_data exists only for a successful, non-mock structured model call."""
     # A curated address certifies neither local eligibility nor fees or training.
     # Office navigation uses the same deterministic reply even if the model offers prose.
-    if intent == "locate_office":
+    if intent in {"locate_office", "plan_profit"}:
         llm_data = None
     raw = (llm_data or {}).get("assistant_reply")
     forbidden_hit = False
@@ -2469,8 +2469,12 @@ async def run_cofounder_turn(
         else:
             p_cat = str(parsed_pi.get("business_category") or active_category).strip().lower()
             p_unit = str(parsed_pi.get("unit_label") or get_domain_pack(p_cat if p_cat in _ALLOWED_CATEGORIES else "food").unit_label)
-            p_hours = _safe_decimal(parsed_pi.get("founder_hours_per_day"), ctx.daily_hours) or ctx.daily_hours
-            p_overhead = _safe_decimal(parsed_pi.get("fixed_daily_overhead_inr"), ZERO) or ZERO
+            # The immutable proposal shape still requires a provisional
+            # scenario projection. Model guesses cannot become reviewed
+            # expense/hours or saved assumptions; the UI and actual apply
+            # require founder-entered values, including explicit zero.
+            p_hours = ctx.daily_hours
+            p_overhead = ZERO
             profit_plan = _build_profit_proposal(
                 scenario_name=str(parsed_pi.get("scenario_name") or _pick(lang, "రోజువారీ లాభ అంచనా", "रोज़ाना मुनाफा जाँच", "Daily Profit Check")),
                 business_category=p_cat,
@@ -2482,18 +2486,19 @@ async def run_cofounder_turn(
                 fixed_overhead=p_overhead,
                 business_limit=business_limit,
                 lang=lang,
-                candidate_llm_text=str(llm_data.get("assistant_reply")) if llm_data and lang == "en" else None,
+                candidate_llm_text=None,
             )
             reply = _pick(lang, "లాభం లెక్కించే ముందు మీ ధర, ఒక్కో వస్తువు ఖర్చు, సంఖ్య, రోజువారీ ఖర్చు, పని గంటలు, వృథా శాతం చూసి నిర్ధారించండి.", "मुनाफ़ा रखने से पहले अपना दाम, प्रति इकाई लागत, संख्या, रोज़ का खर्च, काम के घंटे और बर्बादी जाँचें।", "Review your price, unit cost, units, daily costs, hours and waste before keeping this profit estimate.")
+            profit_plan.explanation = reply
             proposal = CoFounderProposal(
                 proposal_id=proposal_id,
                 intent="plan_profit",
-                title=_pick(lang, "నిర్ధారిత లాభ అంచనా", "सत्यापित मुनाफा जाँच", "Verified Profit Check"),
+                title=_pick(lang, "లాభం లెక్కకు వివరాలు చూడండి", "मुनाफ़े के लिए विवरण जाँचें", "Review profit inputs"),
                 summary=_pick(
                     lang,
-                    "ఖచ్చితమైన దశాంశ లెక్కలతో సిద్ధం చేయబడింది. సేవ్ చేయడానికి ఆమోదించండి లేదా వివరాలు మార్చండి.",
-                    "सटीक गणित के साथ तैयार। सेव करने के लिए मंज़ूर करें या विवरण बदलें।",
-                    "Computed with exact Decimal math — never guessed. Approve to save or tap Edit Details.",
+                    "ఇది ఇంకా ఉదాహరణ లెక్క మాత్రమే. మీ నిజమైన పని గంటలు, రోజువారీ ఖర్చులు, వృథా శాతం రాసి చూసిన తర్వాతే సేవ్ చేయండి.",
+                    "यह अभी सिर्फ़ उदाहरण है। अपने असली काम के घंटे, रोज़ का खर्च और बर्बादी भरकर जाँचें, फिर सहेजें।",
+                    "This is a provisional example only. Enter and review your actual work hours, daily expenses and waste before saving.",
                 ),
                 can_approve=True,
                 profit_plan=profit_plan,
