@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import OwnerPlannerConversationSurface from "./OwnerPlannerConversationSurface";
-import {OwnerPlannerHold,type OwnerPlannerLivePort,type OwnerLiveCaseProjection} from "./planner-owner-live-api";
+import {OwnerPlannerHold,type OwnerPlannerLivePort,type OwnerPlannerContractTestPort,type OwnerLiveCaseProjection} from "./planner-owner-live-api";
 import {roadmapPhaseKeys} from "./planner-roadmap";
 import type {PlannerTurn,PlannerLocale,PlannerRequest} from "./planner-ui-contract";
 const day="2027-01-02",owner="a1000000-0000-4000-8000-000000000001",venture="a3000000-0000-4000-8000-000000000003",sanitize=(s:string)=>s;
@@ -18,7 +18,7 @@ function port(request=vi.fn(),readCase=vi.fn(),saveCase=vi.fn(),grantConsent=vi.
 const write=(value:string)=>fireEvent.change(screen.getByTestId("cofounder-text-input"),{target:{value}});
 const click=(id:string)=>fireEvent.click(screen.getByTestId(id));
 const send=(value:string)=>{write(value);click("cofounder-send-btn")};
-const renderSurface=(p:OwnerPlannerLivePort,locale:PlannerLocale="en",seed?:OwnerLiveCaseProjection|null,hidden=false)=><OwnerPlannerConversationSurface port={p} locale={locale} hideAmounts={hidden} sanitizeText={sanitize} initialCaseView={seed} initialCaseSource={seed?.savedVentureId?"resume":"continuity"}/>;
+const renderSurface=(p:OwnerPlannerLivePort|OwnerPlannerContractTestPort,locale:PlannerLocale="en",seed?:OwnerLiveCaseProjection|null,hidden=false)=><OwnerPlannerConversationSurface port={p} locale={locale} hideAmounts={hidden} sanitizeText={sanitize} initialCaseView={seed} initialCaseSource={seed?.savedVentureId?"resume":"continuity"}/>;
 afterEach(()=>{cleanup();vi.restoreAllMocks()});
 it("keeps the real owner case across language switches and allows message corrections after options and task",async()=>{
  const one=q(1,"en"),two=options(2,"te"),three=task(3,"hi"),four=task(4,"en");
@@ -68,7 +68,7 @@ it("disposable contract test path is explicitly labelled as synthetic and never 
  const one=q(1,"en"),p={...port(vi.fn().mockResolvedValue(one),vi.fn().mockResolvedValue(detail(one))),mode:"owner_contract_test" as const};
  render(<OwnerPlannerConversationSurface locale="en" port={p} hideAmounts={false} sanitizeText={sanitize}/>);
  expect(screen.getByTestId("planner-owner-contract-test")).toHaveTextContent("No live AI or real business actions");
- send("Fictional kitchen");await screen.findByTestId("planner-owner-contract-reply");expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(screen.queryByTestId("planner-owner-cash-details")).toBeNull();
+ send("Fictional kitchen");await screen.findByTestId("planner-owner-contract-reply");expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(screen.getByTestId("planner-owner-cash-details")).toBeVisible();
 });
 it("admits server-attested removal of borrowing permission on founder text but rejects any changed reviewed money",async()=>{
  const finance={id:"finance",field:"financing_requested" as const,value:"true",unknown:false,provenance:"founder_confirmed_edit" as const,paise:null};
@@ -94,9 +94,9 @@ it("restores the exact current unsaved case on route re-entry without a new requ
  render(renderSurface(p,"hi",active));expect(screen.queryByTestId("planner-current-turn")).toBeNull();expect(screen.getByTestId("cofounder-text-input")).toHaveValue("");expect(request).toHaveBeenCalledTimes(2);
 });
 
-it("checks shared home/business money atomically in the real owner UI and displays the exact admitted server bound",async()=>{
+it.each(["owner_live_api","owner_contract_test"] as const)("checks shared home/business money atomically in %s UI and displays the exact admitted server bound",async(mode)=>{
  const seed=detail(task(2,"en")),afterTurn=turn(3,"en",{kind:"task",task:{id:"recheck-3",title:"Check updated money details",reason:"Review the next step before spending",status:"blocked",evidence_refs:[],unknowns:["Demand unknown"]}});
- const request=vi.fn(),p=port(request);vi.mocked(p.currentCase).mockReturnValue(seed);
+ const request=vi.fn(),p={...port(request),mode};vi.mocked(p.currentCase).mockReturnValue(seed);
  vi.mocked(p.editCase).mockImplementation(async(_id,body)=>{
   const after=detail(afterTurn);
   return {...after,roadmap:after.roadmap?{...after.roadmap,stale:true,phases:after.roadmap.phases.map(p=>({...p,status:"stale" as const}))}:null,facts:(body.updates??[]).map((f,i)=>({id:"cash"+i,field:f.field,value:f.value??"",unknown:f.action==="mark_unknown",provenance:"founder_confirmed_edit" as const,paise:f.paise_value??null})),ownerCashBasis:{pool:"includes_household" as const,totalPaise:500000,householdReservePaise:300000,upperBoundPaise:200000,commitmentsUnresolved:true,shortfall:false}};
