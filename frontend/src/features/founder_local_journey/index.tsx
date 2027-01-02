@@ -115,6 +115,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   useLayoutEffect(()=>{
     if(!ownerChoiceAvailable){ownerTaskLeaseRef.current=null;setOwnerTaskLease(null);}
   },[ownerChoiceAvailable,locale]);
+  const reviewTools=useRef<HTMLElement|null>(null);
   const pendingFocusStep=useRef<IntakeStep|null>(null);
   const [reducedReview,setReducedReview]=useState(false);
   const [step,setStep]=useState<IntakeStep>(0), [reviewAttempt,setReviewAttempt]=useState(0);
@@ -300,6 +301,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const heading = useRef<HTMLHeadingElement>(null);
   const customerTaskRef = useRef<HTMLDivElement>(null);
   const ReviewDetails = guided ? "details" : "div";
+  const openSetupCheck=(kind:"cost"|"rules")=>{
+    if(!continuationCurrent())return;
+    const node=reviewTools.current;if(!node||!node.isConnected)return;
+    if(node instanceof HTMLDetailsElement)node.open=true;
+    const target=kind==="rules"?node.querySelector<HTMLElement>("[data-testid=\"local-founder-permit-topic\"]"):node.querySelector<HTMLElement>("summary");
+    (target??node.querySelector<HTMLElement>("summary"))?.focus();
+    target?.scrollIntoView?.({block:"nearest"});
+  };
   // Keep revoked evidence visible without expanding unrelated optional tools.
   const showRetiredSourceNotice = guided && fixtureStatus === "fixtureRetired";
   const detailsSourceStatus = showRetiredSourceNotice ? undefined : fixtureStatus;
@@ -955,13 +964,13 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {guided && !state.customerCheck && !focused&&customerStep}
       {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&focused&&!planningOpened&&state.plan.cash.state==="noSpend"&&
        <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
-        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice}/>}
+        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={openSetupCheck}/>}
       {focused&&reviewActions}
       {focused&&!state.customerCheck&&customerStep}
       {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&(!focused||planningOpened||state.plan.cash.state!=="noSpend")&&
        <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
-        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice}/>}
-      <ReviewDetails className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !focused&&!customerTaskOpen } : {})}>
+        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={openSetupCheck}/>}
+      <ReviewDetails ref={(node:HTMLElement|null)=>{reviewTools.current=node}} className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !focused&&!customerTaskOpen } : {})}>
         {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{focused?fc.detail:({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}

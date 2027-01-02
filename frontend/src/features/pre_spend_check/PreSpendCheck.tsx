@@ -66,7 +66,7 @@ function Topic({ locale, question, currentVisit }: { locale: CanvasLocale; quest
   return <section aria-labelledby={id + "-heading"} className="space-y-2 rounded-xl border border-borderSubtle p-3">
     <h3 id={id + "-heading"} className="font-semibold">{c.title}</h3>
     <p className="text-sm">{c.skip}</p>
-    <button type="button" aria-expanded={open} aria-controls={id + "-body"}
+    <button type="button" data-testid="local-founder-permit-topic" aria-expanded={open} aria-controls={id + "-body"}
       className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 text-left"
       onClick={() => { if (live.current === token) setOpen(!open); }}>{open ? c.close : c.topic}</button>
     <div id={id + "-body"} aria-live="polite">
