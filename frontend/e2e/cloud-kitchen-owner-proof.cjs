@@ -10,7 +10,7 @@ const OPTION_FOLLOWUP = "I cannot rent a kitchen or borrow money. Can I first as
 const TASK_FOLLOWUP = "నేను అప్పు తీసుకోను. ముందుగా ఐదుగురిని భోజనం గురించి అడుగుతాను. డబ్బు ఖర్చు చేయను.";
 const RESUMED_FOLLOWUP = "I asked five people, two liked the idea but nobody has ordered. Keep my Rs 2000 limit and do not borrow. What should I do next?";
 
-async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, mockNoticeId, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
+async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, mockNoticeId, captureStage=async()=>{}, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
   assert(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/u.test(origin), "Only disposable loopback");
   assert.equal(typeof openOwner, "function");
   assert.equal(typeof readCounts, "function");
@@ -86,9 +86,9 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await expect(q(mockNoticeId)).toBeVisible();
   await expect(q(mockNoticeId)).toContainText(/mock|fixture|no live AI/i);
   const first=await turn(()=>submit(OPENING),"start","en",OPENING);
-  assert.equal(first.interaction.kind,"question");
+  assert.equal(first.interaction.kind,"question"); await captureStage(page,"question");
   const options=await turn(()=>submit(ANSWER),"answer","en",ANSWER);
-  assert.equal(options.interaction.kind,"options");
+  assert.equal(options.interaction.kind,"options"); await captureStage(page,"options");
   const follow=await turn(()=>submit(OPTION_FOLLOWUP),"message","en",OPTION_FOLLOWUP);
   assert.equal(follow.interaction.kind,"options");
   assert(follow.interaction.options.every(o=>o.unknowns.some(u=>/permissions.*platform.*fees.*payout terms/i.test(u))),"Missing explicit unverified platform-service/fee/settlement constraints");
@@ -146,7 +146,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   }
   const before=await counts(); assert.equal(before.venture_cases,0);
   const saved=await save(null,null); const venture=saved.venture_id; assert(venture);
-  await counts(1); proof.ownerPlanVersions=1;
+  await counts(1); proof.ownerPlanVersions=1; await captureStage(page,"reviewed-plan");
   await q("planner-open-saved").click();
   await expect(q("venture-case-selected")).toContainText(CASE_LABEL);
   await expect(q("venture-case-item-"+venture)).toBeVisible();
@@ -167,7 +167,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   // Canonical resumption may mint a new planner revision; use the authoritative readback.
   prior={...detail.latest_turn,case_ref:detail.case_ref};
   await expect(q("planner-owner-resumed")).toBeVisible();
-  await screen(prior);
+  await screen(prior); await captureStage(page,"resumed-plan");
   await turn(()=>submit(RESUMED_FOLLOWUP),"message","en",RESUMED_FOLLOWUP);
   assert.equal(prior.interaction.kind,"task");
   assert.equal(prior.interaction.task.title,"Ask what the two interested buyers would need");
@@ -189,7 +189,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   assert.equal(transition.request.expected_venture_case_revision,2);
   assert.equal(transition.request.founder_confirmed,true);
   assert.equal(transition.body.financial_records_created,0);assert.equal(transition.body.venture_id,venture);assert.equal(transition.body.saved_plan_revision,2);assert.equal(transition.body.venture_case_revision,2);assert.equal(transition.body.transitioned,true);assert.equal(transition.body.committed_money_or_order,false);assert.equal(transition.body.requires_separate_approval,true);
-  await expect(q("owner-planner-management-receipt")).toBeVisible();
+  await expect(q("owner-planner-management-receipt")).toBeVisible(); await captureStage(page,"management");
   proof.financialRecordsCreatedByTransition=0;
   await counts(); assert.deepEqual(financial,[]); assert.deepEqual(denied,[]); assert.deepEqual(failures,[]);
   proof.sameCase=true;
@@ -221,7 +221,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await q("venture-linked-order-check-"+orderId).click();
   await expect(q("venture-order-received")).toContainText("₹0.00");
   await q("venture-order-material-line-0").click();
-  await expect(q("material-linked-line-readback")).toContainText("Lunch box");
+  await expect(q("material-linked-line-readback")).toContainText("Lunch box"); await captureStage(page,"linked-material");
   await q("venture-operating-return").click();
   await expect(q("venture-case-selected")).toContainText(CASE_LABEL);
   const linked=await page.request.get(base+"/order-workspace",{headers});
