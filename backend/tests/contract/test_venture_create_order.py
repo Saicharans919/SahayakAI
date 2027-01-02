@@ -26,6 +26,23 @@ def test_closed_payload(changes):
         VentureOrderCreateRequest.model_validate({**payload(), **changes})
 
 
+def test_new_create_scope_locks_owner_before_any_other_db_access():
+    import ast
+    import inspect
+
+    from app.api.v1 import venture_cases as route
+
+    tree = ast.parse(inspect.getsource(route.create_linked_venture_order))
+    tx, = [n for n in ast.walk(tree) if isinstance(n, ast.AsyncWith)
+           and "founder_venture_rls_transaction" in ast.unparse(n.items[0].context_expr)]
+    assert ast.unparse(tx.body[0]) == "await lock_owner_ledger(session, founder_id)"
+    assert sum(isinstance(n, ast.Call) and ast.unparse(n.func) == "lock_owner_ledger"
+               for n in ast.walk(tree)) == 1
+    shared, = [n for n in ast.walk(tx) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_create_order_in_tx"]
+    assert any(k.arg == "owner_ledger_locked" and isinstance(k.value, ast.Constant) and k.value.value is True
+               for k in shared.keywords)
+
+
 @pytest.mark.skipif(not live_db_enabled(), reason="requires disposable migrated PostgreSQL")
 @pytest.mark.asyncio
 async def test_create_linked_order_atomic_owner_replay_and_rollback(api_client, register_test_founder, monkeypatch):

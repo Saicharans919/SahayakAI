@@ -244,8 +244,15 @@ async def create_order(
     require_adult_audience(request)
     require_writes_allowed(request, founder_id)
     amounts = _validate_order_create(payload)
+    _, advance, _, udhaar_due = amounts
+    op_id = payload.operation_id.strip() if payload.operation_id else None
+    owner_ledger_locked = False
     async with founder_rls_transaction(founder_id) as session:
-        return await _create_order_in_tx(session, payload, request, founder_id, amounts)
+        if advance > ZERO or udhaar_due > ZERO or op_id is not None:
+            await lock_owner_ledger(session, founder_id)
+            owner_ledger_locked = True
+        return await _create_order_in_tx(session, payload, request, founder_id, amounts,
+                                          owner_ledger_locked=owner_ledger_locked)
 
 
 def _validate_order_create(payload: OrderCreateRequest) -> tuple[Decimal, Decimal, Decimal, Decimal]:
@@ -269,16 +276,19 @@ def _validate_order_create(payload: OrderCreateRequest) -> tuple[Decimal, Decima
 
 async def _create_order_in_tx(
     session: AsyncSession, payload: OrderCreateRequest, request: Request, founder_id: UUID,
-    amounts: tuple[Decimal, Decimal, Decimal, Decimal], *, owner_ledger_locked: bool = False,
+    amounts: tuple[Decimal, Decimal, Decimal, Decimal], *, owner_ledger_locked: bool,
 ) -> OrderResponse:
-    """Canonical order creation/replay inside a caller-owned atomic transaction."""
+    """Canonical order creation/replay inside a caller-owned atomic transaction.
+
+    Caller acquires the owner ledger lock before shared monetary/idempotent work.
+    """
     total, advance, amount_paid, udhaar_due = amounts
     customer_label = payload.customer_label.strip()
     op_id = payload.operation_id.strip() if payload.operation_id else None
     requested_schedule = payload.scheduled_for.isoformat() if payload.scheduled_for is not None else None
+    if (advance > ZERO or udhaar_due > ZERO or op_id is not None) and not owner_ledger_locked:
+        raise RuntimeError("Canonical monetary/idempotent order creation requires the owner ledger lock")
 
-    if not owner_ledger_locked and (advance > ZERO or udhaar_due > ZERO or op_id is not None):
-        await lock_owner_ledger(session, founder_id)
     if op_id is not None:
         prior_audits = (
             await session.execute(
