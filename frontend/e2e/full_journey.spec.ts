@@ -296,7 +296,11 @@ for (const lang of JOURNEY_LANGS) {
     // A reload from the owner's business screen must not reopen private records.
     ownerRequested = false;
     await page.reload();
-    await expect(page.getByTestId("language-start-screen")).toBeVisible();
+    await expect(page.getByTestId("audience-gate")).toHaveAttribute("lang",lang.code);
+    await expect(page.getByTestId("owner-route-hint")).toBeVisible();
+    await expect(page.getByTestId("legacy-owner-saved")).toBeVisible();
+    await expect(page.getByTestId("language-start-screen")).toHaveCount(0);
+    await expect(page.getByTestId("auth-screen")).toHaveCount(0);
     await expect(page.getByTestId("nav-business")).toHaveCount(0);
     expect(preOwnerRequests).toEqual([]);
     expect(loginCount).toBe(1);

@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();vi.doUnmock("../App");window.history.replaceState(null,"","/");window.sessionStorage.removeItem("sahayak_owner_entry_locale");});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();vi.doUnmock("../App");window.history.replaceState(null,"","/");});
 
 async function setup(canonical=true,locale:"en"|"te"|"hi"="en",remembered?:string,chooseLanguage=true){
  vi.resetModules();
@@ -15,8 +15,7 @@ async function setup(canonical=true,locale:"en"|"te"|"hi"="en",remembered?:strin
  // independent full browser/PG proof, and is deliberately not bypassed here.
  vi.doMock("../App",()=>({AdultOwnerEntry:({locale,initialAuthMode}:{locale:string;initialAuthMode?:string})=> <div data-testid="observed-owner-entry" data-locale={locale} data-auth-mode={initialAuthMode||"login"}>{window.location.hash||"home"}</div> }));
  const {BlueprintApp}=await import("../BlueprintApp");
- window.history.replaceState(null,"","/#/business");
- if(remembered!==undefined)window.sessionStorage.setItem("sahayak_owner_entry_locale",remembered);
+ window.history.replaceState(null,"",remembered===undefined?"/#/business":"/?owner_locale="+encodeURIComponent(remembered)+"#/business");
  render(<BlueprintApp/>);
  if(chooseLanguage&&screen.queryByTestId("start-select-"+locale))fireEvent.click(screen.getByTestId("start-select-"+locale));
  return fetcher;
@@ -70,7 +69,7 @@ test.each([
  expect(fetcher).not.toHaveBeenCalled();
  fireEvent.click(screen.getByTestId("auth-test-sign-in"));
  const entry=await screen.findByTestId("observed-owner-entry");
- expect(entry).toHaveTextContent("home");expect(entry).toHaveAttribute("data-locale","te");expect(entry).toHaveAttribute("data-auth-mode","register");
+ expect(entry).toHaveTextContent("home");expect(entry).toHaveAttribute("data-locale","te");expect(entry).toHaveAttribute("data-auth-mode","register");expect(new URLSearchParams(window.location.search).get("owner_locale")).toBe("te");
  });
  test("default saved-record reload opens login with selected Hindi only after explicit choice",async()=>{
  const fetcher=await setup(false,"hi");
@@ -91,7 +90,7 @@ test.each([
  expect(registered).toHaveBeenCalledWith(expect.objectContaining({preferred_language:"hi-IN",display_name:"Synthetic founder"}));expect(signedIn).toHaveBeenCalledTimes(1);
  });
 
- test("ordinary same-tab business reload remembers only Telugu and returns to fresh adult choice",async()=>{
+ test("ordinary business URL remembers only Telugu and returns to fresh adult choice",async()=>{
  const fetcher=await setup(false,"te","te",false);
  expect(screen.queryByTestId("language-start-screen")).toBeNull();
  expect(screen.getByTestId("audience-gate")).toHaveAttribute("lang","te");
@@ -99,18 +98,27 @@ test.each([
  expect(screen.queryByTestId("observed-owner-entry")).toBeNull();expect(fetcher).not.toHaveBeenCalled();
  fireEvent.click(screen.getByTestId("legacy-owner-saved"));
  const entry=await screen.findByTestId("observed-owner-entry");expect(entry).toHaveTextContent("#/business");expect(entry).toHaveAttribute("data-locale","te");expect(entry).toHaveAttribute("data-auth-mode","login");
- expect(window.sessionStorage.getItem("sahayak_owner_entry_locale")).toBe("te");
+ expect(new URLSearchParams(window.location.search).get("owner_locale")).toBe("te");
  });
  test("invalid remembered locale and other profiles never skip language choice",async()=>{
  const fetcher=await setup(false,"hi","bad-locale",false);
  expect(screen.getByTestId("language-start-screen")).toBeVisible();expect(fetcher).not.toHaveBeenCalled();
  });
- test("canonical profile ignores normal legacy tab language preference",async()=>{
+ test("canonical profile ignores normal legacy URL language hint",async()=>{
  const fetcher=await setup(true,"en","te",false);
  expect(screen.getByTestId("language-start-screen")).toBeVisible();expect(fetcher).not.toHaveBeenCalled();
  });
- test("language or learning selection alone does not persist a legacy owner preference",async()=>{
- const fetcher=await setup(false,"hi");expect(window.sessionStorage.getItem("sahayak_owner_entry_locale")).toBeNull();
+ test("language or learning choice does not add a legacy owner URL hint",async()=>{
+ const fetcher=await setup(false,"hi");expect(new URLSearchParams(window.location.search).has("owner_locale")).toBe(false);
  fireEvent.click(screen.getByTestId("audience-learning"));await screen.findByTestId("offline-learning-practice");
- expect(window.sessionStorage.getItem("sahayak_owner_entry_locale")).toBeNull();expect(fetcher).not.toHaveBeenCalled();
+ expect(new URLSearchParams(window.location.search).has("owner_locale")).toBe(false);expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ test("URL language hint grants no owner access and is discarded on learning choice without storage",async()=>{
+ const get=vi.spyOn(Storage.prototype,"getItem"),set=vi.spyOn(Storage.prototype,"setItem");
+ const fetcher=await setup(false,"te","te",false);
+ expect(screen.getByTestId("audience-gate")).toHaveAttribute("lang","te");expect(screen.queryByTestId("observed-owner-entry")).toBeNull();
+ expect(get).not.toHaveBeenCalled();expect(set).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByTestId("audience-learning"));await screen.findByTestId("offline-learning-practice");
+ expect(new URLSearchParams(window.location.search).has("owner_locale")).toBe(false);expect(get).not.toHaveBeenCalled();expect(set).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
  });

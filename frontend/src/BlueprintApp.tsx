@@ -66,13 +66,15 @@ type Step = "language" | "audience" | "learning" | "adultChoice" | "journey" | "
 type Frame = Readonly<{ step: Step; locale: CanvasLocale; visit: number; ownerTask?:AuthTestTask; ownerAuthMode?:"login"|"register" }>;
 
 const isPilot = (v: Language): v is CanvasLocale => v === "te" || v === "hi" || v === "en";
-const LEGACY_OWNER_LOCALE_KEY="sahayak_owner_entry_locale";
+const LEGACY_OWNER_LOCALE_PARAM="owner_locale";
 const ordinaryLegacyEntry=!fictionalStage&&!authTestStage&&!ownerPlannerEntryProfile;
 function rememberedLegacyOwnerLocale():CanvasLocale|null{
-  // The only stored value is the language of an explicit owner entry in this tab.
-  // A business-route hint never authenticates or grants adult/AI consent.
+  // A non-sensitive URL language hint is navigation only, never identity,
+  // consent or an adult grant. Unknown/private entry reads no browser storage.
   if(!ordinaryLegacyEntry||typeof window==="undefined"||window.location.hash!=="#/business")return null;
-  try{const value=window.sessionStorage.getItem(LEGACY_OWNER_LOCALE_KEY);return value==="en"||value==="te"||value==="hi"?value:null;}catch{return null;}
+  const values=new URLSearchParams(window.location.search).getAll(LEGACY_OWNER_LOCALE_PARAM);
+  const value=values.length===1?values[0]:null;
+  return value==="en"||value==="te"||value==="hi"?value:null;
 }
 
 // Actual application entry. Unknown/learning audiences cannot reach an adult
@@ -90,12 +92,18 @@ export function BlueprintApp() {
   const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask, handoff?:AuthTestPlanEnvelope, ownerAuthMode?:"login"|"register") => {
     if (active.current !== basis) return;
     if(step==="owner"||step==="learning"||step==="journey"||step==="adultChoice")setOwnerReturnHint(false);
-    if(step==="owner"&&ordinaryLegacyEntry){try{window.sessionStorage.setItem(LEGACY_OWNER_LOCALE_KEY,locale);}catch{/* Language selection still works without storage. */}}
     const next: Frame = { step, locale, visit: basis.visit + 1, ...(ownerTask?{ownerTask}:{}), ...(ownerAuthMode?{ownerAuthMode}:{}) };
     active.current = next;
     setPlanHandoff(authTestStage&&step==="owner"&&handoff?handoff:null);
     // Never use a hash as proof of adult intent. No private data in history.
-    window.history.replaceState(null, "", window.location.pathname + window.location.search + (ownerRecords ? "#/business" : ""));
+    let search=window.location.search;
+    if(ordinaryLegacyEntry){
+      const params=new URLSearchParams(search);
+      if(step==="owner")params.set(LEGACY_OWNER_LOCALE_PARAM,locale);
+      else params.delete(LEGACY_OWNER_LOCALE_PARAM);
+      const encoded=params.toString();search=encoded?"?"+encoded:"";
+    }
+    window.history.replaceState(null, "", window.location.pathname + search + (ownerRecords ? "#/business" : ""));
     setFrame(next);
   }, []);
   useLayoutEffect(() => {

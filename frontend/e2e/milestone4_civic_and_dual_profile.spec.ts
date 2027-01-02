@@ -2,13 +2,21 @@ import { uploadFixtureClip } from "./entry_audio";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-async function freshOwnerSignIn(page: Page, locale: "en" | "te" | "hi" = "en") {
-  await page.getByTestId("start-select-" + locale).click();
-  await expect(page.getByTestId("audience-gate")).toBeVisible();
-  await page.getByTestId("audience-adult").click();
-  await expect(page.getByTestId("nav-business")).toHaveCount(0);
-  await expect(page.getByTestId("entry-save-offline-btn")).toHaveCount(0);
-  await page.getByTestId("blueprint-owner-entry").click();
+async function freshOwnerSignIn(page: Page, locale: "en" | "te" | "hi" = "en", returning=false) {
+  if(returning){
+    await expect(page.getByTestId("audience-gate")).toHaveAttribute("lang",locale);
+    await expect(page.getByTestId("owner-route-hint")).toBeVisible();
+    await expect(page.getByTestId("nav-business")).toHaveCount(0);
+    await expect(page.getByTestId("entry-save-offline-btn")).toHaveCount(0);
+    await page.getByTestId("legacy-owner-saved").click();
+  }else{
+    await page.getByTestId("start-select-" + locale).click();
+    await expect(page.getByTestId("audience-gate")).toBeVisible();
+    await page.getByTestId("audience-adult").click();
+    await expect(page.getByTestId("nav-business")).toHaveCount(0);
+    await expect(page.getByTestId("entry-save-offline-btn")).toHaveCount(0);
+    await page.getByTestId("blueprint-owner-entry").click();
+  }
   await expect(page.getByTestId("auth-screen")).toBeVisible();
   await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
   await expect(page.getByTestId("nav-business")).toHaveCount(0);
@@ -829,9 +837,12 @@ test("Shared-phone PIN lock and fresh owner authentication on reload, hideAmount
   expect(syncBatches[0]!.operations[0]!.preview_hash).toHaveLength(64);
   // Reload requires audience selection and explicit sign-in, then recheck the same owner queue.
   await page.reload();
-  await expect(page.getByTestId("language-start-screen")).toBeVisible();
+  await expect(page.getByTestId("audience-gate")).toHaveAttribute("lang","en");
+  await expect(page.getByTestId("language-start-screen")).toHaveCount(0);
+  await expect(page.getByTestId("auth-screen")).toHaveCount(0);
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
   await expect(page.getByTestId("sync-pending-section")).toHaveCount(0);
-  await freshOwnerSignIn(page);
+  await freshOwnerSignIn(page,"en",true);
   await page.getByTestId("nav-business").click();
   await page.getByTestId("biz-tab-ledger").click();
   await expect(page.getByTestId("f04-flow")).toBeVisible();
