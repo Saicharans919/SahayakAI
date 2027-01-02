@@ -160,7 +160,9 @@ async def run():
                                     require(events.get(k)==n,"ci_audit_counts")
                         print("Private no-listener serial ASGI UI PASS:",mode,"real=0 mock="+str(expected),"witness="+str(state.witness),"financial=0",flush=True)
                     finally:
-                        if not relay.completed:await adapter.close()
+                        if not relay.completed:
+                            if report.get("last_http_hold"):print("Canonical closed hold status",json.dumps(report["last_http_hold"]),flush=True)
+                            await adapter.close()
         finally:
             if child and child.returncode is None:
                 with suppress(ProcessLookupError):child.terminate()

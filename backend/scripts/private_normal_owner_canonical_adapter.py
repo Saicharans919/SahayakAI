@@ -60,7 +60,10 @@ class CanonicalOwnerAdapter:
             token=self.cookies().get("sahayak_csrf")
             require(bool(token),"owner_adapter_csrf");h["X-CSRF-Token"]=token
         r=await self.client.request(method,path,json=body,headers=h)
-        require(r.status_code in ((status,) if isinstance(status,int) else status),"owner_adapter_internal_hold")
+        if r.status_code not in ((status,) if isinstance(status,int) else status):
+            category=path.rsplit("/",1)[-1] if path.rsplit("/",1)[-1] in {"session","bootstrap","login","logout","me","status","turn","edit","review-save","resume","transition-to-management","preferences","consents","saved-cases","business-profile","capital-firewall","inventory","orders","udhaar","scenarios","reviewed-basis","quotes","reviewed-plan","order-workspace","venture-cases"} else "bound-read"
+            self.report["last_http_hold"]={"category":category,"status":r.status_code}
+            require(False,"owner_adapter_internal_hold")
         if must_private: require("no-store" in r.headers.get("cache-control","").lower(),"owner_adapter_no_store")
         if allow_empty and not r.content:return {},r
         require(r.headers.get("content-type","").split(";")[0].lower()=="application/json","owner_adapter_content_type")
@@ -104,10 +107,11 @@ class CanonicalOwnerAdapter:
             require(self.mode!="provider-off" and 0<self.state.sent<=CAP,"owner_adapter_egress_hold")
         await self.invariant()
         method=request["method"]
+        unauth_probe=gate=="read" and path=="/v1/auth/session" and not self.state.cookies
         result,r=await self.internal(method,path,body,csrf=method!="GET" and gate!="login",
-             status=(200,204) if gate=="logout" else 201 if gate in {"grant","withdraw"} else 200,
+             status=(401,) if unauth_probe else (200,204) if gate=="logout" else 201 if gate in {"grant","withdraw"} else 200,
              allow_empty=gate=="logout",
-             must_private=gate in {"turn","edit","save","resume","transition","login","logout"} or path.startswith(BASE))
+             must_private=not unauth_probe and (gate in {"turn","edit","save","resume","transition","login","logout"} or path.startswith(BASE)))
         detail=None
         if gate=="login":
             await self.owner_readback()
