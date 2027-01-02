@@ -571,6 +571,52 @@ for (const cfg of MATRIX) {
   });
 }
 
+test("Optional Rules and help checkboxes have real 48px targets, labeled keyboard consent and reversible links", async ({ page }) => {
+  test.setTimeout(60_000);
+  await setupMockApi(page, { language: "en" });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await freshOwnerSignIn(page);
+  const q = (id: string) => page.getByTestId(id);
+  await q("nav-business").click();
+  await q("biz-tab-schemes").click();
+  await expect(q("f05-flow")).toBeVisible();
+  const check = async (id: string, link: string) => {
+    const control = q(id);
+    await expect(control).toBeVisible();
+    await expect(control).toHaveRole("checkbox");
+    await expect(control).toHaveAccessibleName(/\S/u);
+    await expect(control).not.toBeChecked();
+    await expect(q(link)).toHaveCount(0);
+    const box = await control.boundingBox();
+    expect(box, id).not.toBeNull();
+    expect(box!.width, id + " width").toBeGreaterThanOrEqual(47.5);
+    expect(box!.height, id + " height").toBeGreaterThanOrEqual(47.5);
+    await control.focus();
+    await expect(control).toBeFocused();
+    await control.press("Space");
+    await expect(control).toBeChecked();
+    await expect(q(link)).toBeVisible();
+    await control.press("Space");
+    await expect(control).not.toBeChecked();
+    await expect(q(link)).toHaveCount(0);
+  };
+  await check("regional-food-choice", "regional-food-link");
+  await q("official-source-topic-street").click();
+  await check("official-source-street-borrowing", "official-source-link-svanidhi");
+  await q("regional-public-area").selectOption("hyd");
+  await q("regional-public-confirm").click();
+  await check("regional-hyd-inquiry-choice", "regional-hyd-inquiry-link");
+  await q("regional-public-area").selectOption("knl-city");
+  await q("regional-public-confirm").click();
+  await check("regional-kurnool-choice", "regional-kurnool-link");
+  await q("regional-public-area").selectOption("mkp");
+  await q("regional-public-confirm").click();
+  await check("regional-mepma-choice", "regional-mepma-link");
+  await expect(q("regional-food-choice")).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+});
+
 test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapping 360px dock", async ({
   page,
 }) => {

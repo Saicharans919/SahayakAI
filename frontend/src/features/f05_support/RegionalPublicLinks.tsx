@@ -61,7 +61,7 @@ function ScopedInquiry({language, area, current}: {
   const [interest, setInterest] = useState<object | null>(null);
   const token = useRef<object | null>(null);
   return <div className="space-y-1">
-    <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid={prefix + "-choice"} checked={interest !== null}
+    <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" className="h-[48px] w-[48px] min-h-[48px] min-w-[48px] shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" data-testid={prefix + "-choice"} checked={interest !== null}
       onChange={event => {
         if (!current() || token.current !== interest) return;
         token.current = event.currentTarget.checked ? {} : null;
@@ -189,7 +189,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose, sav
         className="min-h-[48px] inline-flex items-center font-bold underline"
         onClick={event => { if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed) event.preventDefault(); }}>{c.link}</a>
       {establishment && markapur && <div className="space-y-1 border-t border-borderSubtle pt-2">
-        <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="regional-mepma-choice" checked={support !== null}
+        <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" className="h-[48px] w-[48px] min-h-[48px] min-w-[48px] shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" data-testid="regional-mepma-choice" checked={support !== null}
           onChange={event => {
             if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed || supportCurrent.current !== support) return;
             supportCurrent.current=event.currentTarget.checked ? {} : null;setSupport(supportCurrent.current);
@@ -201,7 +201,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose, sav
       </div>}</>}
       {establishment && chosen.id === "unsure" && <p>{localCopy.unsureAsk}</p>}
       {establishment && <div className="space-y-1 border-t border-borderSubtle pt-2">
-        <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="regional-food-choice" checked={food !== null}
+        <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" className="h-[48px] w-[48px] min-h-[48px] min-w-[48px] shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" data-testid="regional-food-choice" checked={food !== null}
           onChange={event => {
             if (!active() || currentChoice.current !== chosen || foodCurrent.current !== food) return;
             foodCurrent.current=event.currentTarget.checked ? {} : null;setFood(foodCurrent.current);

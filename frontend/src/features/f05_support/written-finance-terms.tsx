@@ -57,7 +57,7 @@ export function WrittenFinanceTerms({locale,visit,current}:{locale:Locale;visit:
  const field=(k:"net"|"payDay"|"instalment"|"count"|"first"|"last"|"feeAmount"|"feeDay"|"finalAmount"|"finalDay",date=false)=>
    <label key={k} className="block">{w[k]} <input type={date?"date":"text"} inputMode={date?undefined:k==="count"?"numeric":"decimal"} value={d[k]}
      className={btn} maxLength={32} data-testid={"finance-quote-"+k} onChange={e=>change(k,e.currentTarget.value)} /></label>;
- const check=(k:"fixed"|"distinct")=><label className="block min-h-[48px]"><input type="checkbox" data-testid={"finance-quote-"+k} checked={d[k]} onChange={e=>change(k,e.currentTarget.checked)}/> {w[k]}</label>;
+ const check=(k:"fixed"|"distinct")=><label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" className="h-[48px] w-[48px] min-h-[48px] min-w-[48px] shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" data-testid={"finance-quote-"+k} checked={d[k]} onChange={e=>change(k,e.currentTarget.checked)}/> {w[k]}</label>;
  const opt=(k:"fee"|"final")=>{
    const choices=k==="fee"?["unknown","none","deducted","included","separate"] as const:["unknown","none","included","separate"] as const;
    return <label className="block">{w[k]} <select data-testid={"finance-quote-"+k} className={btn} value={d[k]} onChange={e=>{
