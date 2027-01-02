@@ -70,7 +70,7 @@ class RelayState:
     retired: bool = False
     pending: tuple[str, str, dict | None] | None = None
     operation_ids: set[str] = field(default_factory=set)
-    approved_drafts: tuple[str,...] = ()
+    canonical_detail: dict | None = None
     preferences: int = 0
     pending_witness_nonce: str | None = None
     pending_turn_id: str | None = None
@@ -163,14 +163,22 @@ class RelayState:
             require(any(exact(a,k) for k in allowed),"owner_pipe_fixed_corpus")
             return "turn",path
         if case and path==case+"/edit":
-            # Only explicit reviewed source drafts, no arbitrary field edits.
-            require(self.sent==5 and self.witness==5 and not self.edited and self.approved_drafts
-                    and type(body) is dict and set(body)=={"expected_revision","expected_snapshot_id",
-                    "expected_as_of","locale","confirm_draft_ids","withdraw_chosen_plan","clear_dated_cash","updates"}
-                    and exact(body["confirm_draft_ids"],list(self.approved_drafts))
-                    and exact(body["updates"],[]) and body["withdraw_chosen_plan"] is False
-                    and body["clear_dated_cash"] is False and body["locale"]=="te" and self.cas(body),
-                    "owner_pipe_reviewed_drafts")
+            # Exact atomic founder-authored cash review (not an arbitrary API edit).
+            require(self.sent==self.witness==5 and not self.edited and self.canonical_detail
+                    and exact(self.canonical_detail.get("case_ref"),self.ref) and self.cas(body),
+                    "owner_pipe_cash_review_stage")
+            pending=[p["draft_id"] for p in self.canonical_detail["proposed_fact_extractions"]
+                     if p["status"]=="unconfirmed_model_suggestion" and p["field"] in
+                        {"available_capital","cash_pool","household_reserve"}]
+            require(len(pending)==len(set(pending)) and all(TOKEN.fullmatch(p) for p in pending),"owner_pipe_cash_proposals")
+            require(exact(body,{
+                "expected_revision":self.ref["revision"],"expected_snapshot_id":self.ref["snapshot_id"],
+                "expected_as_of":self.ref["as_of"],"locale":self.latest["locale"],
+                "updates":[{"field":"available_capital","action":"set","value":"Rs 5000.00","paise_value":500000},
+                           {"field":"cash_pool","action":"set","value":"includes_household","paise_value":None},
+                           {"field":"household_reserve","action":"set","value":"Rs 3000.00","paise_value":300000}],
+                "reject_draft_ids":pending,"withdraw_chosen_plan":False,"clear_dated_cash":False}),
+                "owner_pipe_exact_cash_review")
             return "edit",path
         if case and path==case+"/review-save":
             require(self.sent in {6,7} and self.witness==self.sent and self.edited
@@ -240,6 +248,7 @@ class RelayState:
                 self.cookies.clear()
                 self.ref=None
                 self.latest=None
+                self.canonical_detail=None
             elif kind=="grant":
                 require(result.get("status")=="granted","owner_pipe_grant_readback")
                 self.granted=True
@@ -297,6 +306,7 @@ class RelayState:
                     "owner_pipe_ref_cas")
         self.ref=ref
         self.latest=detail["latest_turn"]
+        self.canonical_detail=detail
 
     def admit_turn(self, turn, detail, nonce):
         require(type(nonce) is str and re.fullmatch(r"[a-f0-9]{32}",nonce) and
@@ -325,19 +335,3 @@ class RelayState:
     def reject(self):
         self.retired=True
 
-    def authorize_drafts(self, details, ids):
-        """Only review actual canonical proposals carrying the fixed three facts.
-        If UI cannot confirm all in one reviewed edit, hold. Never inject edits.
-        """
-        require(self.sent==self.witness==5 and not self.edited and type(ids) is list
-                and len(ids)==3 and len(set(ids))==3,"owner_pipe_drafts")
-        require(exact(details.get("case_ref"),self.ref),"owner_pipe_draft_revision")
-        proposed={x["draft_id"]:x for x in details["proposed_fact_extractions"]
-                  if x["status"]=="unconfirmed_model_suggestion"}
-        require(all(i in proposed and TOKEN.fullmatch(i) for i in ids),"owner_pipe_draft_ids")
-        facts={proposed[i]["field"]:proposed[i] for i in ids}
-        require(set(facts)=={"available_capital","household_reserve","cash_pool"} and
-                exact(facts["available_capital"].get("paise_value"),500000) and
-                exact(facts["household_reserve"].get("paise_value"),300000) and
-                facts["cash_pool"].get("value")=="includes_household","owner_pipe_draft_values")
-        self.approved_drafts=tuple(ids)
