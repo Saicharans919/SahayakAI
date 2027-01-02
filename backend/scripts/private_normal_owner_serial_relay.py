@@ -17,7 +17,7 @@ from scripts.prove_cloud_kitchen_owner import Held, require
 from scripts.private_normal_owner_relay_policy import RelayState
 
 MAX_MESSAGE=800000
-MAX_REQUESTS=120
+MAX_REQUESTS=240
 MAX_APPROVAL_SECONDS=30
 
 class SerialRelay:
@@ -62,8 +62,9 @@ class SerialRelay:
         self.busy=True
         try:
             require(type(row) is dict and type(row.get("id")) is int
-                    and row["id"]==self.last_id+1 and row["id"]<=MAX_REQUESTS,
-                    "owner_pipe_sequence")
+                    and row["id"]==self.last_id+1,
+                    "owner_pipe_sequence_gap")
+            require(row["id"]<=MAX_REQUESTS,"owner_pipe_request_cap")
             ident=row["id"];self.last_id=ident
             kind=row.get("kind")
             if kind=="request":
