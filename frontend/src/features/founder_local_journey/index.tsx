@@ -116,6 +116,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     if(!ownerChoiceAvailable){ownerTaskLeaseRef.current=null;setOwnerTaskLease(null);}
   },[ownerChoiceAvailable,locale]);
   const reviewTools=useRef<HTMLElement|null>(null);
+  const [setupCheckRequest,setSetupCheckRequest]=useState<{kind:"cost"|"rules";identity:object;display:number;locale:CanvasLocale}|null>(null);
   const pendingFocusStep=useRef<IntakeStep|null>(null);
   const [reducedReview,setReducedReview]=useState(false);
   const [step,setStep]=useState<IntakeStep>(0), [reviewAttempt,setReviewAttempt]=useState(0);
@@ -303,11 +304,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const ReviewDetails = guided ? "details" : "div";
   const openSetupCheck=(kind:"cost"|"rules")=>{
     if(!continuationCurrent())return;
-    const node=reviewTools.current;if(!node||!node.isConnected)return;
+    const node=reviewTools.current;if(!node||!node.isConnected||!preSpend?.reviewIdentity)return;
     if(node instanceof HTMLDetailsElement)node.open=true;
-    const target=kind==="rules"?node.querySelector<HTMLElement>("[data-testid=\"local-founder-permit-topic\"]"):node.querySelector<HTMLElement>("summary");
-    (target??node.querySelector<HTMLElement>("summary"))?.focus();
-    target?.scrollIntoView?.({block:"nearest"});
+    setSetupCheckRequest({kind,identity:preSpend.reviewIdentity,display:state.displayRevision,locale});
   };
   // Keep revoked evidence visible without expanding unrelated optional tools.
   const showRetiredSourceNotice = guided && fixtureStatus === "fixtureRetired";
@@ -573,7 +572,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
       {trialCost && <OptionalReviewTool key={trialCost.caseRevision + ":" + trialCost.displayRevision} locale={locale}>
-        <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
+        <ReviewedPurchaseLine openRequest={activeSetupCheck?.kind==="cost"?activeSetupCheck:undefined} key={trialCost.caseRevision + ":" + trialCost.displayRevision}
         locale={locale} basis={trialCost} gap={stockGap} quotePort={quotePort} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
         cycleSelected={itemized} reviewCurrent={authority !== null} comparisonAuthority={authority}
         comparisonPlaces={{ sell: packet.places.sell, deliver: packet.places.deliver }}
@@ -613,6 +612,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const explainAuthoredOffer=focused&&state.mode==="discover"&&state.focusedSkill==="authored"&&!!state.fields.skill&&!state.fields.offer;
   const basis = currentDecisionBasis(state);
   const preSpend = state.audience === "adultPractice" && basis?.phase === "review" ? currentTrialCostBasis(state) : null;
+  const activeSetupCheck=state.stage==="review"&&setupCheckRequest&&setupCheckRequest.identity===preSpend?.reviewIdentity&&setupCheckRequest.display===state.displayRevision&&setupCheckRequest.locale===locale?setupCheckRequest:undefined;
   if (stockGap && (!preSpend || stockGap.reviewIdentity !== preSpend.reviewIdentity ||
       stockGap.caseRevision !== state.revision || stockGap.displayRevision !== state.displayRevision ||
       stockGap.estimateRevision !== firstCycleStamp(state).estimateRevision)) setStockGap(null);
@@ -964,12 +964,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {guided && !state.customerCheck && !focused&&customerStep}
       {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&focused&&!planningOpened&&state.plan.cash.state==="noSpend"&&
        <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
-        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={openSetupCheck}/>}
+        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={preSpend?.reviewIdentity?openSetupCheck:undefined}/>}
       {focused&&reviewActions}
       {focused&&!state.customerCheck&&customerStep}
       {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&(!focused||planningOpened||state.plan.cash.state!=="noSpend")&&
        <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
-        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={openSetupCheck}/>}
+        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={preSpend?.reviewIdentity?openSetupCheck:undefined}/>}
       <ReviewDetails ref={(node:HTMLElement|null)=>{reviewTools.current=node}} className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !focused&&!customerTaskOpen } : {})}>
         {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{focused?fc.detail:({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
@@ -999,7 +999,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} sourceStatus={detailsSourceStatus} />} />
         : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={detailsSourceStatus} />
           : <p className="text-sm">{c.noVerifiedFacts}</p>}
-      {preSpend?.reviewIdentity && <PreSpendCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
+      {preSpend?.reviewIdentity && <PreSpendCheck openRequest={activeSetupCheck?.kind==="rules"?activeSetupCheck:undefined} locale={locale} reviewIdentity={preSpend.reviewIdentity}
         caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
         activity={state.plan.packet.offer} work={state.plan.packet.places.work} asOf={state.plan.packet.asOf}
         currentVisit={() => committedCommandRender.current === commandRender && !queuedJourney.current && !queuedLanguageDecision.current} />}

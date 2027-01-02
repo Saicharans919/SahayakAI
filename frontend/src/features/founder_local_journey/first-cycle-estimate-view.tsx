@@ -28,7 +28,7 @@ const initial = (purchase: PurchaseDraft, open = false): Form =>
 
 export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder, isCurrent, retireQuote, estimateRevision,
     reviewCurrent, onCycleReview, salesSelected, onSelectSales, outputUnit, revisedSalesPrice,
-    comparisonPlaces, comparisonAuthority, onComparedRoute, quoteReader = currentProcurementQuoteReader }: {
+    comparisonPlaces, comparisonAuthority, onComparedRoute, quoteReader = currentProcurementQuoteReader, openRequest }: {
   locale: CanvasLocale; basis: TrialCostBasis; purchase: PurchaseDraft; accepted: AcceptedPurchase | null;
   founder: FounderQuotePreview | null; isCurrent: () => boolean; retireQuote: (kind: "quote" | "founderQuote") => void;
   estimateRevision: number; reviewCurrent: boolean;
@@ -36,7 +36,7 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder,
   salesSelected: boolean; onSelectSales: () => void; outputUnit: string | null; revisedSalesPrice?: string;
   comparisonPlaces: ComparisonPlaces; comparisonAuthority: FirstCycleAuthority | null;
   onComparedRoute: (comparison: RouteComparison, route: ComparisonRoute) => void;
-  quoteReader?: IndependentlyStewardedQuoteReader;
+  quoteReader?: IndependentlyStewardedQuoteReader; openRequest?:object;
 }) {
   const [form, setForm] = useState(() => {
     const blank = initial(purchase);
@@ -44,6 +44,11 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder,
       ? { ...blank, salesDraft: { ...blankCycleSales, unitPrice: revisedSalesPrice } } : blank;
   });
   const lease = useRef<Form | null>(null);
+  const requestSeen=useRef<object|null>(null), focusPending=useRef(false), capField=useRef<HTMLInputElement>(null);
+  useLayoutEffect(()=>{
+    if(openRequest&&requestSeen.current!==openRequest){requestSeen.current=openRequest;focusPending.current=true; if(!form.open)setForm(previous=>({...previous,open:true}));}
+    if(focusPending.current&&form.open){focusPending.current=false;capField.current?.focus();}
+  },[openRequest,form.open]);
   const named = form.draft.rows.namedPurchase;
   const retiredPurchase = form.purchase !== purchase;
   const retiredQuote = !quoteRowIsCurrent(named, accepted, founder);
@@ -207,7 +212,7 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder,
       })}
       <div className="space-y-1">
         <label htmlFor={id("cap")}>{includesLater ? later.cap : c.cap}</label>
-        <input className={input} id={id("cap")} data-testid={id("cap")} type="text" inputMode="decimal" maxLength={10}
+        <input ref={capField} className={input} id={id("cap")} data-testid={id("cap")} type="text" inputMode="decimal" maxLength={10}
           autoComplete="off" value={form.draft.cap} onChange={event => changeLimit("cap", event.currentTarget.value)} />
       </div>
       <div className="space-y-1">

@@ -4,7 +4,7 @@ import type { CanvasLocale } from "../founder_canvas/model";
 import { preSpendCopy, reportCopy } from "./copy";
 import { emptyCheckReport, preSpendQuestion, reportOutcomes, reportSources, reviewCheckReport, type CheckReportDraft, type PaperReport, type PaperQuestion, type PreSpendInput } from "./model";
 
-export type PreSpendCheckProps = PreSpendInput & Readonly<{ locale: CanvasLocale; currentVisit?: () => boolean }>;
+export type PreSpendCheckProps = PreSpendInput & Readonly<{ locale: CanvasLocale; currentVisit?: () => boolean; openRequest?: object }>;
 
 function ReportedCheck({ locale }: { locale: CanvasLocale }) {
   const [draft, setDraft] = useState<CheckReportDraft | null>(null);
@@ -48,8 +48,13 @@ function ReportedCheck({ locale }: { locale: CanvasLocale }) {
   </div>;
 }
 
-function Topic({ locale, question, currentVisit }: { locale: CanvasLocale; question: PaperQuestion; currentVisit: () => boolean }) {
+function Topic({ locale, question, currentVisit, openRequest }: { locale: CanvasLocale; question: PaperQuestion; currentVisit: () => boolean; openRequest?:object }) {
   const [open, setOpen] = useState(false);
+  const requestSeen=useRef<object|null>(null), focusPending=useRef(false), topicButton=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>{
+    if(openRequest&&requestSeen.current!==openRequest){requestSeen.current=openRequest;focusPending.current=true;if(!open)setOpen(true);}
+    if(focusPending.current&&open){focusPending.current=false;topicButton.current?.focus();}
+  },[openRequest,open]);
   const id = useId();
   const visit = useRef({}).current;
   const c = preSpendCopy[locale];
@@ -66,7 +71,7 @@ function Topic({ locale, question, currentVisit }: { locale: CanvasLocale; quest
   return <section aria-labelledby={id + "-heading"} className="space-y-2 rounded-xl border border-borderSubtle p-3">
     <h3 id={id + "-heading"} className="font-semibold">{c.title}</h3>
     <p className="text-sm">{c.skip}</p>
-    <button type="button" data-testid="local-founder-permit-topic" aria-expanded={open} aria-controls={id + "-body"}
+    <button type="button" ref={topicButton} data-testid="local-founder-permit-topic" aria-expanded={open} aria-controls={id + "-body"}
       className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 text-left"
       onClick={() => { if (live.current === token) setOpen(!open); }}>{open ? c.close : c.topic}</button>
     <div id={id + "-body"} aria-live="polite">
@@ -95,5 +100,5 @@ export function PreSpendCheck(props: PreSpendCheckProps) {
     return null;
   }
   const question = preSpendQuestion(props);
-  return question ? <Topic key={seen.epoch} locale={props.locale} question={question} currentVisit={props.currentVisit ?? (() => true)} /> : null;
+  return question ? <Topic key={seen.epoch} locale={props.locale} question={question} currentVisit={props.currentVisit ?? (() => true)} openRequest={props.openRequest} /> : null;
 }
