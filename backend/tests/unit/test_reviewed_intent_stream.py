@@ -9,8 +9,8 @@ import pytest
 from fastapi import FastAPI
 
 from app.api.v1 import cofounder as route
-from app.core.config import Settings
 from app.core import guardrails
+from app.core.config import Settings
 from app.core.security import create_access_token
 from app.schemas.domain import CoFounderTextStreamEvent
 
