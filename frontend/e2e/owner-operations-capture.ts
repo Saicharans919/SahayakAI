@@ -173,14 +173,18 @@ export class OwnerOperationsCapture {
       "-an", "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "23", "-pix_fmt", "yuv420p",
       "-movflags", "+faststart", video], { stdio: ["ignore", "ignore", "pipe"], timeout: 120_000 });
     } catch (error) {
-      const fault = error as {stderr?: Buffer; code?: string};
+      const fault = error as {stderr?: Buffer; code?: string; status?: number; signal?: string};
       const detail = fault.stderr?.toString("utf8") ?? "";
-      const category = fault.code === "ETIMEDOUT" ? "encoder_timeout" :
+      const category = fault.code === "ENOENT" ? "encoder_missing" : fault.code === "EACCES" ? "encoder_permission" : fault.code === "ENOBUFS" ? "encoder_buffer" : fault.code === "ETIMEDOUT" ? "encoder_timeout" :
+        /unknown encoder|codec not found|encoder not found|error while opening encoder/i.test(detail) ? "encoder_codec" :
+        /invalid data|no streams|no stream|does not contain any stream|packet|decode|decoding/i.test(detail) ? "encoder_decode" :
+        /already exists|permission denied|no space left|read-only|unable to choose an output format|could not write header|error writing/i.test(detail) ? "encoder_output" :
+        /unrecognized option|option not found|error splitting/i.test(detail) ? "encoder_option" :
         /resource temporarily unavailable|cannot allocate memory|thread/i.test(detail) ? "encoder_resource" :
         /drawtext|font|freetype/i.test(detail) ? "encoder_font" :
         /unsafe file name|impossible to open|no such file|concat/i.test(detail) ? "encoder_input" :
         /invalid argument|filter|dimensions|width|height/i.test(detail) ? "encoder_filter" : "encoder_other";
-      throw new Error("Owner capture held: " + category);
+      throw new Error("Owner capture held: " + category + "; encoder_status=" + (Number.isInteger(fault.status) && Math.abs(fault.status!) <= 255 ? String(fault.status) : "none") + "; encoder_stderr_bucket=" + (detail.length === 0 ? "empty" : detail.length < 128 ? "short" : detail.length < 4096 ? "medium" : "long") + "; encoder_signal=" + (fault.signal === "SIGTERM" || fault.signal === "SIGKILL" || fault.signal === "SIGSEGV" ? fault.signal : "none"));
     }
     const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", video], { encoding: "utf8", timeout: 15_000 }));
     const bytes = fs.statSync(video).size;

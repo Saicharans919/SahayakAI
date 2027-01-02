@@ -195,7 +195,8 @@ jobs:
                    "owner must start with no cases", "capture budget", "capture safety/stage gate",
                    "capture safety changed", "incomplete actual journey", "insufficient actual frames",
                    "MP4 proof failed", "capture safety changed during encoding",
-                   "encoder_timeout", "encoder_resource", "encoder_font", "encoder_input", "encoder_filter", "encoder_other")
+                   "encoder_timeout", "encoder_resource", "encoder_font", "encoder_input", "encoder_filter", "encoder_other",
+                   "encoder_missing", "encoder_permission", "encoder_buffer", "encoder_codec", "encoder_decode", "encoder_output", "encoder_option")
           try:
               report = json.loads(Path(sys.argv[1]).read_text())
               errors = []
@@ -211,7 +212,9 @@ jobs:
               raw = "\n".join(errors)
               found = next((gate for gate in gates if "Owner capture held: " + gate in raw), None)
               if found: print("Closed diagnostic gate:", found)
-              else: print("Closed diagnostic gate: test_or_encoder_failure")
+              safe = re.search(r"encoder_status=(-?\d{1,3}|none); encoder_stderr_bucket=(empty|short|medium|long); encoder_signal=(SIGTERM|SIGKILL|SIGSEGV|none)", raw)
+              if safe: print("Closed encoder detail:", safe.group(1), safe.group(2), safe.group(3))
+              if not found: print("Closed diagnostic gate: test_or_encoder_failure")
               locations = sorted(set(re.findall(r"(owner-operations-capture\.ts|v3_integrated_live\.spec\.ts):(\d{1,4}):(\d{1,4})", raw)))
               for file, line, column in locations[:8]: print("Known source location:", file, line, column)
           except Exception:
