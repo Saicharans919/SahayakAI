@@ -87,7 +87,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
   const browser=await chromium.launch({headless:mode!=="actual",args:[
     "--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run",
     "--dns-prefetch-disable","--host-resolver-rules=MAP * ~NOTFOUND","--proxy-server=http://127.0.0.1:1"]});
-  let fatal=false, received=0, witnessed=0, pendingWitness=null, saved=0, reloginNeeded=false, transitioned=false, loggedOut=false, management=null, savedVenture=null;
+  let fatal=false, received=0, witnessed=0, pendingWitness=null, saved=0, reloginNeeded=false, transitioned=false, loggedOut=false, management=null, savedVenture=null, lastActionSerial=0;
   try{
     const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block",permissions:[],acceptDownloads:false});
     await context.addInitScript(()=>{
@@ -96,6 +96,28 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
       }
       if(window.speechSynthesis)window.speechSynthesis.speak=()=>{throw Error("Typed proof only")};
       navigator.sendBeacon=()=>false;window.open=()=>null;
+      // Capture the actual trusted DOM input event BEFORE React deliberately
+      // removes its review form while a request is pending. No values leave
+      // this browser except via the exact already-gated canonical request.
+      let action=null,serial=0;
+      const el=id=>document.querySelector('[data-testid="'+id+'"]');
+      const text=id=>el(id)?.value??null;
+      const checked=id=>el(id)?.checked===true;
+      document.addEventListener("click",event=>{
+        const button=event.target instanceof Element?event.target.closest("[data-testid]"):null;
+        const id=button?.getAttribute("data-testid")||"";
+        if(!event.isTrusted||!["cofounder-send-btn","planner-review-task","planner-owner-cash-apply","planner-save-confirmed","owner-planner-resume","owner-planner-transition-send","planner-consent-grant"].includes(id)&&!id.startsWith("planner-consider-"))return;
+        action={id,serial:++serial,at:performance.now(),
+          input:id==="cofounder-send-btn"?text("cofounder-text-input"):null,
+          pool:id==="planner-owner-cash-apply"?text("planner-owner-cash-pool"):null,
+          total:id==="planner-owner-cash-apply"?text("planner-owner-cash-total"):null,
+          reserve:id==="planner-owner-cash-apply"?text("planner-owner-cash-reserve"):null,
+          label:id==="planner-save-confirmed"?text("planner-save-label"):null,
+          confirmed:id==="planner-owner-cash-apply"?checked("planner-owner-cash-confirm"):
+             id==="planner-save-confirmed"?checked("planner-save-confirm"):
+             id==="owner-planner-transition-send"?checked("owner-planner-transition-confirm"):false};
+      },true);
+      Object.defineProperty(window,"__ownerPipeTrustedAction",{value:()=>action?{...action,age:performance.now()-action.at}:null,writable:false,configurable:false});
     });
     if(context.routeWebSocket)await context.routeWebSocket("**/*",s=>s.close());
     else throw Error("No websocket isolation");
@@ -137,13 +159,28 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
           async()=>{
             if(!await visible()||failed.has(request))return false;
             const path=u.pathname;
-            if(path.endsWith("/turn"))return await q("planner-owner-live").or(q("planner-owner-contract-test")).first().isVisible();
-            if(path.endsWith("/edit"))return await q("planner-owner-cash-preview").isVisible()&&await q("planner-owner-cash-pool").inputValue()==="includes_household"&&await q("planner-owner-cash-total").inputValue()==="5000"&&await q("planner-owner-cash-reserve").inputValue()==="3000"&&await q("planner-owner-cash-apply").isDisabled();
-            if(path.endsWith("/review-save"))return await q("planner-save-label").isVisible();
-            if(path.endsWith("/resume"))return await q("owner-planner-resume").isVisible();
-            if(path.endsWith("/transition-to-management"))return await q("owner-planner-transition-open").isVisible();
-            if(path==="/v1/consents")return await q("planner-consent-grant").isVisible()||await q("planner-owner-live").isVisible();
-            return false;
+            const a=await page.evaluate(()=>window.__ownerPipeTrustedAction?.());
+            if(!a||!Number.isInteger(a.serial)||a.serial<=lastActionSerial||a.age>35000)return false;
+            const body=request.postDataJSON();
+            let valid=false;
+            if(path.endsWith("/turn")){
+              const expected=body.action.kind==="consider"?"planner-consider-"+body.action.hypothesis_id:
+                body.action.kind==="review_task"?"planner-review-task":"cofounder-send-btn";
+              valid=a.id===expected&&(typeof body.action.text!=="string"||a.input===body.action.text)&&await q("planner-waiting").isVisible();
+            }else if(path.endsWith("/edit")){
+              valid=a.id==="planner-owner-cash-apply"&&a.confirmed&&a.pool==="includes_household"&&a.total==="5000"&&a.reserve==="3000"&&await q("planner-waiting").isVisible();
+            }else if(path.endsWith("/review-save")){
+              valid=a.id==="planner-save-confirmed"&&a.confirmed&&a.label==="Markapur home lunch kitchen"&&await q("planner-waiting").isVisible();
+            }else if(path.endsWith("/resume")){
+              valid=a.id==="owner-planner-resume"&&await q("owner-planner-saved-case").isVisible();
+            }else if(path.endsWith("/transition-to-management")){
+              valid=a.id==="owner-planner-transition-send"&&a.confirmed&&await q("owner-planner-saved-case").isVisible();
+            }else if(path==="/v1/consents"){
+              valid=a.id==="planner-consent-grant"&&await q("planner-owner-live").isVisible();
+            }
+            if(valid)lastActionSerial=a.serial;
+            return valid;
+
           });
         const reply=result.reply;assert(reply&&Number.isInteger(reply.status)&&typeof reply.body==="string");
         if(reply.cookies?.length)await context.addCookies(reply.cookies);
@@ -245,7 +282,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
       await q("planner-open-saved").click();await business();
       // A real logout/relogin will be driven through reviewed DOM below.
       await q("header-settings-btn").click();await expect(q("preferences-screen")).toBeVisible();await q("privacy-logout-purge").click();
-      await wait(()=>reloginNeeded&&!fatal);reloginNeeded=false;await signIn();await business();
+      await wait(()=>reloginNeeded&&!fatal);reloginNeeded=false;lastActionSerial=0;await signIn();await business();
       await q("owner-planner-resume").click();
       await expect(q("planner-owner-resumed")).toBeVisible();
       await expect(q("planner-owner-cash-result")).toContainText(/2,?000(?:\.00)?/);
@@ -260,7 +297,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
     // The child sees only ephemeral synthetic login, never a provider key.
     const start=Date.now();
     while(!page.isClosed()&&!fatal&&!loggedOut&&Date.now()-start<900000){
-      if(reloginNeeded){reloginNeeded=false;await signIn();}
+      if(reloginNeeded){reloginNeeded=false;lastActionSerial=0;await signIn();}
       if(pendingWitness){
         await witnessPending();
       }
