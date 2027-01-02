@@ -760,7 +760,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         }}>{skillLabel(locale,skill)}</button>)}</div>
         {showFocusedSkillField&&field("skill",fc.otherSkill)}
         {focusedSkill!=="other"&&!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current({type:"chooseFocusedSuggestion",suggestion:{skill:focusedSkill,option:i===0?0:1},locale}),state.focusedSuggestion?.skill===focusedSkill&&state.focusedSuggestion.option===i))}</div></section>}
-        <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}</details>
+        {action("families-open",fc.moreIdeas,current({type:"familyOpen"}))}
       </section>}
       {state.mode === "discover" && !focused && <>
         {action("families-open",familyText("open",locale),current({type:"familyOpen"}))}

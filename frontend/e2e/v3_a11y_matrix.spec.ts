@@ -109,6 +109,19 @@ for (const lang of langs) for (const theme of themes) for (const size of sizes) 
     await by("audience-learning").click(); await expect(by("offline-learning-practice")).toHaveAttribute("lang",lang);
     await by("offline-learning-two").click(); await expect(by("offline-learning-practice").getByRole("status")).toBeVisible();
     await check("OfflineLearningPractice");
+    // The final safety topic includes the longest localized choices. Check its
+    // wrong and correct feedback as well as the completion/replay controls.
+    await by("offline-learning-next").click();
+    for (const correct of [1, 0, 1, 0, 1]) {
+      await by(`offline-learning-choice-${correct}`).click();
+      await by("offline-learning-next").click();
+    }
+    await expect(by("offline-learning-lesson")).toHaveAttribute("data-lesson", "scam");
+    await by("offline-learning-choice-1").click(); await check("Learning safe messages: try again");
+    await by("offline-learning-choice-0").click(); await check("Learning safe messages: correct response");
+    await by("offline-learning-next").click(); await check("Learning course completion");
+    await by("offline-learning-replay").click();
+    await expect(by("offline-learning-lesson")).toHaveAttribute("data-lesson", "stock");
     await by("offline-learning-exit").click(); await by("audience-adult").click(); await expect(by("local-founder-route")).toHaveAttribute("lang",lang);
     await check("FounderLocalJourney: choose a path");
     await by("local-founder-mode-critique").click();

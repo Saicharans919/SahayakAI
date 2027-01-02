@@ -39,6 +39,9 @@ export function editFamily(d:FamilyDraft, e:FamilyEdit):FamilyDraft {
 }
 
 export type Pick = Readonly<{family:Family;route:FamilyRoute;name:string;test:string}>;
+// A check is educational guidance only; unlike Pick it is never selectable.
+export type FamilyCheck = Readonly<{family:Family;route:FamilyRoute;name:string;status:"blocked"|"unknown";fact:Fact|GoodsField}>;
+export type FamilyAssessment = {kind:"pick";pick:Pick}|{kind:"check";check:FamilyCheck};
 export const supplierFirst = (p:Pick|null) => p?.family==="goods" && p.route==="resell_item" &&
   (p.test==="ask_supplier_about_item"||p.test==="check_supplier_item_terms");
 
@@ -59,7 +62,7 @@ export function goodsFacts(row:FamilyDraft["goods"]):GoodsFamilyFacts["fields"] 
     resale_time:row.route==="resell_item"?row.time:"unknown",resale_handover:row.route==="resell_item"?row.handover:"unknown",
     resale_buyer_reach:row.route==="resell_item"?row.reach:"unknown",
   }; }
-export function familyPick(d:FamilyDraft,f:Family,language:Loc="en"):Pick|null{
+export function familyAssessment(d:FamilyDraft,f:Family,language:Loc="en"):FamilyAssessment|null{
   const row=d[f]; const text=safeCaseText("offer",row.name);
   if(!text.ok||!text.value||!row.route||!(routes[f] as readonly string[]).includes(row.route))return null;
   const options=f==="service"?expectedOpportunity({version:"discovery_offer_v2",purpose:"compare_service_offer_hypotheses",
@@ -67,6 +70,14 @@ export function familyPick(d:FamilyDraft,f:Family,language:Loc="en"):Pick|null{
     expectedGoods({version:"discovery_goods_v3",purpose:"compare_goods_offer_hypotheses",
     confirmed:true,language,item_shape:"tangible_item",...goodsFacts(row)}).options;
   const o=options.find(o=>o.route===row.route);
-  return o?.next_test && !o.blocked_by.length && !o.unknowns.length?
-    {family:f,route:row.route,name:text.value,test:o.next_test}:null;
+  if(!o)return null;
+  // Prefer an explicit present limit to any unanswered field. Use the same
+  // contract ordering and projector as the choice gate, never infer a fact.
+  if(o.blocked_by.length)return {kind:"check",check:{family:f,route:row.route,name:text.value,status:"blocked",fact:o.blocked_by[0]}};
+  if(o.unknowns.length)return {kind:"check",check:{family:f,route:row.route,name:text.value,status:"unknown",fact:o.unknowns[0]}};
+  return o.next_test?{kind:"pick",pick:{family:f,route:row.route,name:text.value,test:o.next_test}}:null;
+}
+export function familyPick(d:FamilyDraft,f:Family,language:Loc="en"):Pick|null{
+  const assessment=familyAssessment(d,f,language);
+  return assessment?.kind==="pick"?assessment.pick:null;
 }
