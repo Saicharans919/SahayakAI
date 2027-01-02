@@ -150,7 +150,7 @@ test.each([
   change("amount", native); click("review");
   expect(get("reviewed-note").textContent).toBe(literal);
   expect(get("reviewed-direction").textContent).toBe(receivedLabel);
-  expect(get("reviewed-amount").textContent).toBe("₹" + native);
+  expect(get("reviewed-amount").textContent).toBe("₹314.01");
   expect(get("ledger-direction")).toBeVisible();
   change("direction", "paid");
   expect(get("amount")).toHaveValue("");

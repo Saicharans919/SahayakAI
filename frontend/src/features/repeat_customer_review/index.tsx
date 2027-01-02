@@ -10,7 +10,7 @@ const valueFields = ["month", "days", "firstBuyers", "repeatBuyers"] as const;
 type ValueField = (typeof valueFields)[number];
 type Issue = Extract<RepeatReview, { field: RepeatField }>;
 type Review = Extract<RepeatReview, { status: "reviewed" }>;
-const formats = { en: "en-IN", te: "te-IN-u-nu-telu", hi: "hi-IN-u-nu-deva" };
+const formats = { en: "en-IN", te: "te-IN-u-nu-latn", hi: "hi-IN-u-nu-latn" };
 
 export default function RepeatCustomerReview({ locale, hideAmounts }: { locale: RepeatLocale; hideAmounts: boolean }) {
   // Owner, lock and route gating belong to the future host; do not read accounts here.

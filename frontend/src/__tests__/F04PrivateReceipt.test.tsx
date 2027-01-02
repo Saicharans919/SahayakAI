@@ -96,8 +96,8 @@ afterEach(() => {
 
 test.each([
   ["en", "15", "₹25.00", "₹40.00"],
-  ["te", "౧౫", "₹౨౫.౦౦", "₹౪౦.౦౦"],
-  ["hi", "१५", "₹२५.००", "₹४०.००"],
+  ["te", "౧౫", "₹25.00", "₹40.00"],
+  ["hi", "१५", "₹25.00", "₹40.00"],
 ] as const)("actual %s owner privately checks ₹15 against the selected ₹40 exact record", async (language, entered, remaining, recorded) => {
   await app(session({ language, effectiveLanguage: language }));
   await screen.findByTestId("f04-due-select");

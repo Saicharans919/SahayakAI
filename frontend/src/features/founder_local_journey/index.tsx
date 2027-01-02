@@ -71,7 +71,7 @@ const cashOptions: readonly CashChoice[] = ["unknown", "estimate", "noSpend"];
 const nonOperatorHandovers = handoverOutcomes.filter(value => value !== "buyerCancelled");
 const payments: readonly Payment[] = ["cash", "digital", "partial", "unpaid", "unknown"];
 const choices: readonly Choice[] = ["try", "revise", "decline", "notYet", "pause", "keepRunning"];
-const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-deva", te: "te-IN-u-nu-telu" };
+const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-latn", te: "te-IN-u-nu-latn" };
 
 const optionalIntakeWords = {
   en: { unknown: "Not known yet", costs: "Enter only amounts you know. Leave the rest blank; unknown does not mean zero.", partial: "Some costs are still unknown", sellUnknown: "I don't know where I'll sell yet" },

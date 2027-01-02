@@ -78,7 +78,7 @@ function ScopedUnitEstimate({route,locale,task,hypothetical,current}:EstimatePro
     return ()=>{clearTimeout(timeout);window.removeEventListener("focus",expire);document.removeEventListener("visibilitychange",expire)};
   },[s,day]);
   const money=(v:number|null)=>v===null?t("unknown"):(v<0?"−":"")+formatPaise(Math.abs(v),locale);
-  const n=(v:number|null)=>v===null?t("unknown"):new Intl.NumberFormat(locale,{useGrouping:false,numberingSystem:locale==="te"?"telu":locale==="hi"?"deva":"latn"}).format(v);
+  const n=(v:number|null)=>v===null?t("unknown"):new Intl.NumberFormat(locale,{useGrouping:false,numberingSystem: "latn"}).format(v);
   const title=t(hypothetical?(guide?"hypoGuide":"hypoJob"):(guide?"openGuide":"open"));
   if(!s.open)return <button type="button" className={btn} data-testid={tag("open")} onClick={()=>update({...empty(route,locale),open:true})}>{title}</button>;
   const r=s.used&&(!usable||s.used!==link?.grant)||s.result?.cashEvidence.assessedOn!==day||cashReviewDay()!==day?null:s.result;

@@ -13,7 +13,7 @@ const props = (locale: CanvasLocale = "en"): UsableSupplyProps => ({ reviewIdent
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const fill = (l: string, value: string) => fireEvent.change(screen.getByLabelText(l), { target: { value } });
 const digits = (n: number, l: CanvasLocale) => new Intl.NumberFormat(l, { useGrouping: false,
-  numberingSystem: l === "te" ? "telu" : l === "hi" ? "deva" : "latn" }).format(n);
+  numberingSystem: "latn" }).format(n);
 function enter(l: CanvasLocale) {
   const c = supplyCopy[l];
   click(c.open);

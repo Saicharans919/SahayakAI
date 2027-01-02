@@ -324,20 +324,20 @@ test("known zero business cash is not a missing balance; exact one-paise shortfa
   absent("fixedCost");
   write("businessCash", "");
   click("review-offer");
-  expect(get("scenario-cash")).toHaveTextContent("₹०.०१");
+  expect(get("scenario-cash")).toHaveTextContent("₹0.01");
   absent("shortfall");
   expect(get("cash-availability-unknown")).toBeVisible();
   absent("begin-practice");
   click("edit");
   write("businessCash", "०");
   click("review-offer");
-  expect(get("shortfall")).toHaveTextContent("₹०.०१");
+  expect(get("shortfall")).toHaveTextContent("₹0.01");
   expect(get("constraint")).toHaveAttribute("data-binding", "cash");
   absent("begin-practice");
   click("edit");
   write("businessCash", "०.०१");
   click("review-offer");
-  expect(get("shortfall")).toHaveTextContent("₹०.००");
+  expect(get("shortfall")).toHaveTextContent("₹0.00");
   expect(get("constraint")).toHaveAttribute("data-binding", "neither");
   click("begin-practice");
   click("handover-handedOver");
@@ -556,7 +556,7 @@ test("no-spend remains a normal journey and means unknown next cost, not fabrica
   write("timing-agreed", "౨౫౦");
   click("timing-collection-none");
   click("timing-review");
-  expect(get("timing-received-result")).toHaveTextContent("₹౦.౦౦");
+  expect(get("timing-received-result")).toHaveTextContent("₹0.00");
   expect(get("timing-result")).toHaveAttribute("data-state", "needsCheck");
   absent("timing-required");
   absent("timing-gap");
@@ -705,7 +705,7 @@ test("smaller-lot exact time and cash constraints, explicit zero vs unknown, and
   fillSmaller("१५०.०१", true, "१", "०", "२०");
   click("alternative-review");
   expect(get("alternative-result")).toHaveAttribute("data-binding", "both");
-  expect(get("alternative-gap")).toHaveTextContent("₹०.०१");
+  expect(get("alternative-gap")).toHaveTextContent("₹0.01");
   absent("alternative-start");
   write("alternative-availableMinutes", "२०");
   click("alternative-review");
@@ -720,13 +720,13 @@ test("smaller-lot exact time and cash constraints, explicit zero vs unknown, and
   click("alternative-confirmSameDaySpendable");
   click("alternative-review");
   expect(get("alternative-result")).toHaveAttribute("data-binding", "neither");
-  expect(get("alternative-cost")).toHaveTextContent("₹०.००");
+  expect(get("alternative-cost")).toHaveTextContent("₹0.00");
   absent("alternative-gap");
   click("alternative-wait");
   absent("alternative-section");
   expect(get("receipt")).toHaveAttribute("data-case-revision", earlier);
   expect(get("receipt")).toHaveAttribute("data-chosen", "pause");
-  expect(get("timing-due-result")).toHaveTextContent("₹२००.००");
+  expect(get("timing-due-result")).toHaveTextContent("₹200.00");
   expect(app.fetcher).not.toHaveBeenCalled();
 });
 

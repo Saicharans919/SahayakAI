@@ -150,7 +150,7 @@ function candidates(locale) {
   return new Set([...tokens, ...tokens.map(token => local(locale, token)), ...mixed]);
 }
 
-test("active Telugu, Hindi and English exact number results and paise display match the pinned app", () => {
+test("active Telugu, Hindi and English preserve pinned parsing and display exact standard digits", () => {
   assert.deepEqual(oldCanvas.canvasLocales, ["te", "hi", "en"]);
   for (const locale of oldCanvas.canvasLocales) {
     for (const text of candidates(locale)) {
@@ -160,7 +160,7 @@ test("active Telugu, Hindi and English exact number results and paise display ma
       }
     }
     for (const amount of [0, 1, 9, 10, 100, 10005, 99999999, 49999999500, Number.MAX_SAFE_INTEGER]) {
-      assert.equal(formatPaise(amount, locale), oldCanvas.formatPaise(amount, locale), locale + " " + amount);
+      assert.equal(formatPaise(amount, locale), oldCanvas.formatPaise(amount, "en"), locale + " " + amount);
     }
   }
 });
@@ -178,12 +178,12 @@ test("the twelve selected-script parsers match the named offline rules at the de
   }
 });
 
-test("fixed glyph display has no grouping or rounding, even above the single-field cap", () => {
+test("active standard digit display has no grouping or rounding, even above the single-field cap", () => {
   for (const locale of numberLocales) {
-    assert.equal(formatPaise(10005, locale), "₹" + local(locale, "100.05"));
-    assert.equal(formatPaise(5, locale), "₹" + local(locale, "0.05"));
-    assert.equal(formatPaise(0, locale), "₹" + local(locale, "0.00"));
-    assert.equal(formatPaise(Number.MAX_SAFE_INTEGER, locale), "₹" + local(locale, "90071992547409.91"));
+    assert.equal(formatPaise(10005, locale), "₹" + local(locale === "te" || locale === "hi" ? "en" : locale, "100.05"));
+    assert.equal(formatPaise(5, locale), "₹" + local(locale === "te" || locale === "hi" ? "en" : locale, "0.05"));
+    assert.equal(formatPaise(0, locale), "₹" + local(locale === "te" || locale === "hi" ? "en" : locale, "0.00"));
+    assert.equal(formatPaise(Number.MAX_SAFE_INTEGER, locale), "₹" + local(locale === "te" || locale === "hi" ? "en" : locale, "90071992547409.91"));
     assert.deepEqual(money(locale, formatPaise(101, locale).slice(1)), good(101));
   }
   assert.equal(formatPaise(10005, "ta"), "₹௧௦௦.௦௫");

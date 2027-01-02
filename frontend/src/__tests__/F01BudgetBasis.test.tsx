@@ -115,8 +115,8 @@ afterEach(() => {
 
 test.each([
   ["en", "0", "₹0.00"],
-  ["te", "౦", "₹౦.౦౦"],
-  ["hi", "०", "₹०.००"],
+  ["te", "౦", "₹0.00"],
+  ["hi", "०", "₹0.00"],
 ] as const)("untouched legacy placeholders are unknown, and explicit zero stays a local draft in %s", async (locale, zero, formatted) => {
   await app(session({ ...guest, language: locale, effectiveLanguage: locale }));
   const panel = screen.getByTestId("capital-firewall-card");

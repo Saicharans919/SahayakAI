@@ -111,8 +111,8 @@ afterEach(() => {
 
 test.each([
   ["en", "Cloth bag", "one bag", "92.35", "₹92.35", "0", "₹0.00", "Thread House"],
-  ["te", "బట్ట సంచి", "ఒక సంచి", "౯౨.౩౫", "₹౯౨.౩౫", "౦", "₹౦.౦౦", "నూలు ఇల్లు"],
-  ["hi", "कपड़े की थैली", "एक थैली", "९२.३५", "₹९२.३५", "०", "₹०.००", "धागे का घर"],
+  ["te", "బట్ట సంచి", "ఒక సంచి", "౯౨.౩౫", "₹92.35", "౦", "₹0.00", "నూలు ఇల్లు"],
+  ["hi", "कपड़े की थैली", "एक थैली", "९२.३५", "₹92.35", "०", "₹0.00", "धागे का घर"],
 ] as const)("actual owner %s reviews just one authored offer and distinguishes a blank from explicit zero", async (locale, offer, unit, price, read, zero, zeroRead, name) => {
   await app(session({ language: locale, effectiveLanguage: locale }));
   hidden();

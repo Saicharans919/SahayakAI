@@ -71,8 +71,8 @@ test("known zero, unknown inputs, exact minor units and localized display", () =
   });
   assert.equal(firstTrialEstimate(money("300"), exactNumber({ text: "2", locale: "en" }, "quantity"), money("35")).totalPaise, 37000);
   assert.equal(firstTrialEstimate(money("0"), exactNumber({ text: "", locale: "en" }, "quantity"), money("0")).totalPaise, null);
-  assert.equal(formatPaise(30015, "te"), "₹౩౦౦.౧౫");
-  assert.equal(formatPaise(30015, "hi"), "₹३००.१५");
+  assert.equal(formatPaise(30015, "te"), "₹300.15");
+  assert.equal(formatPaise(30015, "hi"), "₹300.15");
   assert.equal(formatPaise(30015, "en"), "₹300.15");
 });
 

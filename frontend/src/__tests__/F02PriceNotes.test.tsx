@@ -102,8 +102,8 @@ afterEach(() => {
 
 test.each([
   ["en", "104.31", "104.30", "−₹0.01"],
-  ["te", "౧౦౪.౩౧", "౧౦౪.౩౦", "−₹౦.౦౧"],
-  ["hi", "१०४.३१", "१०४.३०", "−₹०.०१"],
+  ["te", "౧౦౪.౩౧", "౧౦౪.౩౦", "−₹0.01"],
+  ["hi", "१०४.३१", "१०४.३०", "−₹0.01"],
 ] as const)("owner in %s compares exact paise only after two current matched notes and explicit confirmation", async (locale, first, second, delta) => {
   fx.pilots.mockResolvedValueOnce([{ status: "active" }]);
   await app(session({ language: locale, effectiveLanguage: locale }));

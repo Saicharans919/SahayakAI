@@ -245,7 +245,7 @@ test.each(["te", "hi"] as const)("owner can review exact manually entered terms 
   enterOffer();
   noOffer("result");
   review();
-  const total = locale === "te" ? "₹౨౩౯.౪౦" : "₹२३९.४०";
+  const total = locale === "te" ? "₹239.40" : "₹239.40";
   expect(offer("reviewed-total").textContent).toBe(total);
   expect(offer("reviewed-item").textContent).toBe("Bicycle fitting");
   expect(offer("reviewed-valid-through")).toHaveAttribute("datetime", "2028-02-29");
@@ -351,15 +351,15 @@ function checkCost(lot:string,prep:string,fee:string){
   fireEvent.click(recovery("confirm"));fireEvent.click(recovery("check"));
 }
 test.each([["en","6.00","0","0.01", "4", "₹0.01", "₹2.02"],
- ["te","౬.౦౦","౦","౦.౦౧","౪","₹౦.౦౧","₹౨.౦౨"],
- ["hi","६.००","०","०.०१","४","₹०.०१","₹२.०२"]] as const)("actual %s offer recovers a full-lot cost only from distinct paid units; revising price starts a fresh basis",async(locale,lot,prep,fee,needed,shortage,minimum)=>{
+ ["te","౬.౦౦","౦","౦.౦౧","4","₹0.01","₹2.02"],
+ ["hi","६.००","०","०.०१","4","₹0.01","₹2.02"]] as const)("actual %s offer recovers a full-lot cost only from distinct paid units; revising price starts a fresh basis",async(locale,lot,prep,fee,needed,shortage,minimum)=>{
   fixture.session=session({language:locale,effectiveLanguage:locale});
   await renderApp(true,false);await ledger(locale);await waitForEmptyLedger(locale);await openOffer();enterOffer();
   setOffer("quantity","3");setOffer("unitPrice","2.01");review();
   const reads=fixture.existingReads.mock.calls.length,writes=fixture.localWrite.mock.calls.length;
   fireEvent.click(recovery("open"));checkCost(lot,prep,fee);
   expect(recovery("result")).toHaveAttribute("data-status","covered-on-terms");
-  const three=locale==="hi"?"३":locale==="te"?"౩":"3";
+  const three="3";
   expect(recovery("needed")).toHaveTextContent(three);
   changeCost("lot",locale==="hi"?"६.०१":locale==="te"?"౬.౦౧":"6.01");fireEvent.click(recovery("confirm"));fireEvent.click(recovery("check"));
   expect(recovery("needed")).toHaveTextContent(needed);expect(recovery("short").textContent).toEqual(shortage);expect(recovery("floor").textContent).toEqual(minimum);

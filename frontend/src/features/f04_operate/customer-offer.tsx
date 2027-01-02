@@ -158,7 +158,7 @@ function CustomerOfferDraft({ locale, panelId, onClose }: { locale: CustomerOffe
       <dl className="grid min-w-0 gap-2 sm:grid-cols-2">
         <div><dt>{c.fields.item}</dt><dd className="break-words font-semibold" data-testid={id("reviewed-item")}>{result.item}</dd></div>
         <div><dt>{c.fields.quantity}</dt><dd className="break-words font-semibold" data-testid={id("reviewed-quantity")}>
-          {new Intl.NumberFormat(locale === "te" ? "te-IN-u-nu-telu" : locale === "hi" ? "hi-IN-u-nu-deva" : "en-IN", { useGrouping: false }).format(result.quantity)} {result.unit}
+          {new Intl.NumberFormat(locale === "te" ? "te-IN-u-nu-latn" : locale === "hi" ? "hi-IN-u-nu-latn" : "en-IN", { useGrouping: false }).format(result.quantity)} {result.unit}
         </dd></div>
         <div><dt>{c.fields.unitPrice}</dt><dd className="break-words font-semibold" data-testid={id("reviewed-price")}>{formatPaise(result.unitPricePaise, locale)}</dd></div>
         <div><dt>{c.total}</dt><dd className="break-words font-semibold" data-testid={id("reviewed-total")}>{formatPaise(result.totalPaise, locale)}</dd></div>

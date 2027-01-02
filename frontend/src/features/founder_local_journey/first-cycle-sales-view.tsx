@@ -74,7 +74,7 @@ export const cycleSalesCopy: Readonly<Record<CanvasLocale, Copy>> = {
     },
   },
 };
-const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-deva", te: "te-IN-u-nu-telu" };
+const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-latn", te: "te-IN-u-nu-latn" };
 
 export function FirstCycleSales({ locale, selected, draft, review, includesLaterFee = false, outputCount, outputUnit, onSelect, onEdit }: {
   locale: CanvasLocale; selected: boolean; draft: CycleSalesDraft; review: CycleSalesReview | null; includesLaterFee?: boolean;

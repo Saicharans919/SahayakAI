@@ -70,9 +70,9 @@ test.each(["en", "te", "hi"] as const)("opens a blank local %s offer and reviews
   review();
   expect(panel.getByRole("heading", { name: copy.reviewed })).toHaveFocus();
   expect(get("reviewed-item")).toHaveTextContent("Bicycle fitting");
-  expect(get("reviewed-quantity")).toHaveTextContent(digits("12", locale) + " visit");
-  expect(get("reviewed-price")).toHaveTextContent("₹" + digits("19.95", locale));
-  expect(get("reviewed-total")).toHaveTextContent("₹" + digits("239.40", locale));
+  expect(get("reviewed-quantity")).toHaveTextContent("12 visit");
+  expect(get("reviewed-price")).toHaveTextContent("₹19.95");
+  expect(get("reviewed-total")).toHaveTextContent("₹239.40");
   expect(get("reviewed-valid-through")).toHaveAttribute("datetime", "2028-02-29");
   expect(get("reviewed-valid-through")).toHaveTextContent("2028-02-29");
   expect(panel.getByText(copy.enteredLastDay)).toBeVisible();

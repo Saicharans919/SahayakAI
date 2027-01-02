@@ -15,7 +15,7 @@ type Confirmation = "earlierComplete" | "laterComplete" | "sameMetric";
 type Rejected = Partial<Record<EntryField, boolean>>;
 type Reply = Extract<WeeklyResult, { status: "reviewed" }>;
 type Issue = Extract<WeeklyResult, { field: WeekField }>;
-const numberFormat = { en: "en-IN", te: "te-IN-u-nu-telu", hi: "hi-IN-u-nu-deva" };
+const numberFormat = { en: "en-IN", te: "te-IN-u-nu-latn", hi: "hi-IN-u-nu-latn" };
 
 export default function WeeklySalesReview({ locale, hideAmounts }: { locale: WeeklyLocale; hideAmounts: boolean }) {
   // Future authenticated host removes this component on lock or owner/route changes.

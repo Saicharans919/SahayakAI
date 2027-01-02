@@ -107,8 +107,8 @@ afterEach(() => {
 
 test.each([
   ["en", "1500", "1000", "600", "₹500.00", "₹100.00"],
-  ["te", "౧౫౦౦", "౧౦౦౦", "౬౦౦", "₹౫౦౦.౦౦", "₹౧౦౦.౦౦"],
-  ["hi", "१५००", "१०००", "६००", "₹५००.००", "₹१००.००"],
+  ["te", "౧౫౦౦", "౧౦౦౦", "౬౦౦", "₹500.00", "₹100.00"],
+  ["hi", "१५००", "१०००", "६००", "₹500.00", "₹100.00"],
 ] as const)("actual %s paper mode compares three authored amounts with no upload", async (language, total, paid, printed, expected, difference) => {
   await app(session({ ...(language === "en" ? guest : {}), language, effectiveLanguage: language }));
   click("open");

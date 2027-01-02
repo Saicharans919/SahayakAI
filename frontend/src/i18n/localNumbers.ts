@@ -112,7 +112,10 @@ export function formatPaise(value: number, locale: NumberLocale): string {
   // rupees before rendering: exact wire values still need all two paise digits.
   const paise = BigInt(value);
   const decimal = (paise / 100n).toString() + "." + (paise % 100n).toString().padStart(2, "0");
-  const zero = digitZero[locale];
+  // Active founder UI uses standard 0–9 display digits in every supported
+  // language. Keep the exact ungrouped decimal for strict draft round trips;
+  // this does not change the parser's accepted native-script input.
+  const zero = locale === "te" || locale === "hi" ? asciiZero : digitZero[locale];
   const localized = zero === asciiZero
     ? decimal
     : decimal.replace(/[0-9]/g, digit => String.fromCharCode(zero + digit.charCodeAt(0) - asciiZero));

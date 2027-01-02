@@ -41,7 +41,7 @@ function StockForm({ locale, onGap, reviewIdentity, caseRevision, displayRevisio
     });
   };
   const number = (n: number) => new Intl.NumberFormat(locale, {
-    numberingSystem: locale === "te" ? "telu" : locale === "hi" ? "deva" : "latn", useGrouping: false,
+    numberingSystem: "latn", useGrouping: false,
   }).format(n);
   const text = (label: string, value: string, maxLength: number, edit: (s: string) => void, numeric = false) =>
     <label className="block space-y-1" key={label}><span className="block">{label}</span>

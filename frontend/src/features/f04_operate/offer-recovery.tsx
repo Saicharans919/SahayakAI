@@ -40,7 +40,7 @@ export function OfferRecovery({offer,locale,current,editPrice}:{offer:Offer;loca
     if(r===null||r.floor===null){update({...s,result:"unknown"});return;}
     update({...s,result:{outlay:r.outlay,needed:r.needed,uncovered:r.uncovered,floor:r.floor,net:r.net}});
   }
-  const n=(v:number)=>new Intl.NumberFormat(locale,{useGrouping:false,numberingSystem:locale==="en"?"latn":locale==="te"?"telu":"deva"}).format(v);
+  const n=(v:number)=>new Intl.NumberFormat(locale,{useGrouping:false,numberingSystem: "latn"}).format(v);
   const r=typeof s.result==="object"?s.result:null;
   return <section className="space-y-2 rounded-xl border p-3">
     <button type="button" data-testid="offer-recovery-open" className={button} aria-expanded={s.open}

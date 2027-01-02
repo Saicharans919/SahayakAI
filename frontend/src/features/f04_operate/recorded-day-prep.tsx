@@ -61,7 +61,7 @@ function RecordedDayTimeCheck({ day, language, scope, isCurrent, orders }: {
 }) {
   const text = (key: keyof typeof dayTimeCopy) => pickLocalized(language, dayTimeCopy[key]);
   const number = (n: number) => new Intl.NumberFormat(language, {
-    useGrouping: false, numberingSystem: language === "te" ? "telu" : language === "hi" ? "deva" : "latn",
+    useGrouping: false, numberingSystem: "latn",
   }).format(n);
   const blank = useMemo<DayTimeDraft>(() => ({
     scope, prep: "", packing: "", extra: "", available: "", result: null,
@@ -184,7 +184,7 @@ function RecordedFinishedLineCheck({ day, line, language, isCurrent, close }: {
 }) {
   const text = (key: keyof typeof finishedLineCopy) => pickLocalized(language, finishedLineCopy[key]);
   const number = (n: number) => new Intl.NumberFormat(language, {
-    useGrouping: false, numberingSystem: language === "te" ? "telu" : language === "hi" ? "deva" : "latn",
+    useGrouping: false, numberingSystem: "latn",
   }).format(n);
   const [draft, setDraft] = useState<FinishedLineDraft>({ amount: "", attested: false, result: null });
   const current = useRef<FinishedLineDraft | null>(null);

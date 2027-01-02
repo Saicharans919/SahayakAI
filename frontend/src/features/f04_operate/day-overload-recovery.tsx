@@ -36,7 +36,7 @@ const id=(key:string)=>"f04-day-recovery-"+key;
 
 export function DayOverloadRecovery({basis,orders,language,isCurrent}:{basis:DayTimeBasis;orders:readonly RecordedPrepOrder[];language:Locale;isCurrent:()=>boolean}){
   const text=(k:keyof typeof copy)=>pickLocalized(language,copy[k]);
-  const number=(v:number)=>new Intl.NumberFormat(language,{useGrouping:false,numberingSystem:language==="te"?"telu":language==="hi"?"deva":"latn"}).format(v);
+  const number=(v:number)=>new Intl.NumberFormat(language,{useGrouping:false,numberingSystem: "latn"}).format(v);
   const blank=useMemo(()=>blankDraft(basis),[basis]);
   const [issued,setIssued]=useState<Draft>(blank);
   const draft=issued.basis===basis?issued:blank;

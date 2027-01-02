@@ -72,7 +72,7 @@ export function LineReplan({gap,counted,unit,language,isCurrent,day,validateLate
     const extra=unitsInWindow(gap,spare,each,setup);
     update({...draft,result:{extra,remaining:gap-extra,each,setup},choice:null});
   }
-  const n=(v:number)=>new Intl.NumberFormat(language,{useGrouping:false,numberingSystem:language==="te"?"telu":language==="hi"?"deva":"latn"}).format(v);
+  const n=(v:number)=>new Intl.NumberFormat(language,{useGrouping:false,numberingSystem: "latn"}).format(v);
   const result=draft.result && draft.result!=="unknown" ? draft.result : null;
   const path=result && (result.remaining===0?"fits":counted>0||result.extra>0?"split":"later");
   return <section className="mt-3 space-y-2 rounded-xl border p-3" data-testid="f04-line-replan">
@@ -120,7 +120,7 @@ function LaterDatePlan({day,validateLaterDay,gap,unit,language,original,isCurren
     if(!Number.isSafeInteger(days)||days<2||free===null){update({...state,result:"unknown"});return;}
     update({...state,result:gap-unitsInWindow(gap,free,original.each,original.setup)});
   }
-  const n=(v:number)=>new Intl.NumberFormat(language,{useGrouping:false,numberingSystem:language==="te"?"telu":language==="hi"?"deva":"latn"}).format(v);
+  const n=(v:number)=>new Intl.NumberFormat(language,{useGrouping:false,numberingSystem: "latn"}).format(v);
   return <section data-testid="line-later-plan" className="space-y-2 rounded-xl border p-3">
     <h5 className="font-bold">{t("compareDate")}</h5>
     <label className="block">{t("dateLabel")}<input type="date" className={fieldClass} data-testid="line-later-date" value={state.day}
