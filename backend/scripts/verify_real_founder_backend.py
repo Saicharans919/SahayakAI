@@ -1,4 +1,4 @@
-"""End-to-end live Gemini + disposable PostgreSQL verification for the real SahayakAI founder backend.
+"""RETIRED historical verification source; command-line execution is held.\n\nPrior end-to-end live Gemini + disposable PostgreSQL verification for the real SahayakAI founder backend.
 
 Runs WITHOUT mock planner overrides on Journey A (open-ended known idea, TE -> EN -> HI) and
 Journey B (open-ended no-idea skill discovery, HI -> TE), plus:
@@ -59,20 +59,8 @@ FINANCIAL_TABLES = (
 
 
 def _read_gemini_key() -> str:
-    env_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if env_key:
-        return env_key
-    dotenv = REPO_ROOT / ".env"
-    if dotenv.is_file():
-        for raw in dotenv.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            if k.strip() == "GEMINI_API_KEY":
-                return v.strip().strip('"').strip("'")
-    raise RuntimeError("GEMINI_API_KEY not found in environment or repo-root .env")
-
+    """Historic verifier is intentionally non-operational; never read keys."""
+    raise RuntimeError("Retired verifier: use the separately reviewed private operator proof.")
 
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -338,6 +326,7 @@ async def _call_turn(
 async def _run_all(
     db: DisposablePostgres, api_key: str, barrier_path: Path, report: dict[str, Any]
 ) -> dict[str, Any]:
+    raise RuntimeError("legacy_verifier_retired")
     os.chdir(BACKEND_ROOT)
     os.environ["POLICY_CORPUS_DIR"] = str(REPO_ROOT / "policy_corpus")
     os.environ["DOMAIN_PACKS_DIR"] = str(REPO_ROOT / "domain_packs")
@@ -1122,24 +1111,11 @@ async def _run_all(
 
 
 def main() -> None:
-    api_key = _read_gemini_key()
-    db = DisposablePostgres()
-    report: dict[str, Any] = {}
-    try:
-        print(f"Starting disposable Postgres {db.name} on 127.0.0.1:{db.port} ...", flush=True)
-        db.start()
-        with tempfile.TemporaryDirectory(prefix="sahayak-verify-") as tmpdir:
-            barrier = Path(tmpdir) / "revocations"
-            barrier.touch()
-            report = asyncio.run(_run_all(db, api_key, barrier, report))
-    finally:
-        cleaned = db.stop_and_confirm()
-        report["cleanup_confirmed"] = cleaned
-        report["finished_utc"] = datetime.now(UTC).isoformat()
-        RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        RECEIPT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"Cleanup confirmed: {cleaned}. Receipts written to {RECEIPT_PATH}", flush=True)
-
+    # Retain prior verifier source for audit history, but block its probes,
+    # automatic retries, broad database and child-process operations. No key
+    # entry, provider call, receipt overwrite or DB changes can occur via CLI.
+    print("HELD: retired verifier. Use separately reviewed private operator proof.", file=sys.stderr)
+    raise SystemExit(1)
 
 if __name__ == "__main__":
     main()
