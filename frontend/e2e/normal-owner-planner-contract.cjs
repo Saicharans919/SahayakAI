@@ -58,7 +58,12 @@ let stage="setup";
     await expect(q("nav-business")).toBeVisible();
     if(!await q("venture-case-item-"+venture).isVisible()){
      await q("nav-business").click();
-     if(await q("biz-venture-cases-toggle").isVisible()&&!await q("venture-case-item-"+venture).isVisible())await q("biz-venture-cases-toggle").click();
+     const exactItem=q("venture-case-item-"+venture),toggle=q("biz-venture-cases-toggle");
+      await expect(exactItem.or(toggle).first()).toBeVisible({timeout:15000});
+      if(!await exactItem.isVisible()){
+       await expect(toggle).toBeVisible();
+       if((await toggle.getAttribute("aria-expanded"))!=="true")await toggle.click();
+      }
     }
     await expect(q("venture-case-item-"+venture)).toBeVisible({timeout:15000});
     if(!await q("venture-case-selected").isVisible())await q("venture-case-item-"+venture).click();
