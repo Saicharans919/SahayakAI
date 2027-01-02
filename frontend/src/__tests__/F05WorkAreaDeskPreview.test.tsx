@@ -122,15 +122,23 @@ test("blank and PIN/place text cannot become code and paper exits without reques
  expect(screen.queryByTestId("desk-check")).toBeNull();click("paper");expect(get("question")).toHaveTextContent(displayQuestions.en);expect(f.wire).not.toHaveBeenCalled();
 });
 
-test("manual official website is a separate optional link only after work-area confirmation",async()=>{
- wire();await mount(session("en"));click("open");
- expect(screen.getByTestId("regional-public-links")).toBeInTheDocument();
- expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
+test("official websites are visible without starting a desk check and require separate local scope confirmations",async()=>{
+ wire();await mount(session("en"));
+ expect(screen.getByTestId("f05-official-navigation")).toBeVisible();
+ const details=screen.getByTestId("regional-public-links") as HTMLDetailsElement;
+ expect(details.open).toBe(true);
+ expect(screen.queryByTestId("regional-vja-inquiry-link")).not.toBeInTheDocument();
  fireEvent.change(screen.getByTestId("regional-public-area"),{target:{value:"vja"}});
- expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
+ expect(screen.queryByTestId("regional-vja-inquiry-choice")).not.toBeInTheDocument();
  fireEvent.click(screen.getByTestId("regional-public-confirm"));
- expect(screen.getByTestId("regional-public-link")).toHaveAttribute("href","https://vijayawada.cdma.ap.gov.in/ulbprofile/vijayawada/services/");
- expect(f.wire).not.toHaveBeenCalled();click("close");
- expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
- click("open");expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
+ expect(screen.queryByTestId("regional-vja-inquiry-link")).not.toBeInTheDocument();
+ fireEvent.click(screen.getByTestId("regional-vja-inquiry-choice"));
+ expect(screen.getByTestId("regional-vja-inquiry-link")).toHaveAttribute("href","https://vijayawada.cdma.ap.gov.in/ulbprofile/vijayawada/services/");
+ expect(f.wire).not.toHaveBeenCalled();
+ click("open");expect(screen.getAllByTestId("regional-public-links")).toHaveLength(1);
+ click("close");
+ // Closing the independent public-directory section retires its own scope.
+ details.open=false;fireEvent(details,new Event("toggle"));
+ expect(screen.queryByTestId("regional-vja-inquiry-link")).not.toBeInTheDocument();
+ expect(screen.getByTestId("regional-public-area")).toHaveValue("");
 });
