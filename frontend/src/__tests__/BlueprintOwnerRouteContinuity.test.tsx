@@ -2,9 +2,9 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();vi.doUnmock("../App");window.history.replaceState(null,"","/");});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();vi.doUnmock("../App");window.history.replaceState(null,"","/");window.sessionStorage.removeItem("sahayak_owner_entry_locale");});
 
-async function setup(canonical=true,locale:"en"|"te"|"hi"="en"){
+async function setup(canonical=true,locale:"en"|"te"|"hi"="en",remembered?:string,chooseLanguage=true){
  vi.resetModules();
  vi.stubEnv("MODE",canonical?"owner-planner-contract-test":"production");
  vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST",canonical?"true":"false");
@@ -16,8 +16,9 @@ async function setup(canonical=true,locale:"en"|"te"|"hi"="en"){
  vi.doMock("../App",()=>({AdultOwnerEntry:({locale,initialAuthMode}:{locale:string;initialAuthMode?:string})=> <div data-testid="observed-owner-entry" data-locale={locale} data-auth-mode={initialAuthMode||"login"}>{window.location.hash||"home"}</div> }));
  const {BlueprintApp}=await import("../BlueprintApp");
  window.history.replaceState(null,"","/#/business");
+ if(remembered!==undefined)window.sessionStorage.setItem("sahayak_owner_entry_locale",remembered);
  render(<BlueprintApp/>);
- fireEvent.click(screen.getByTestId("start-select-"+locale));
+ if(chooseLanguage&&screen.queryByTestId("start-select-"+locale))fireEvent.click(screen.getByTestId("start-select-"+locale));
  return fetcher;
 }
 
@@ -88,4 +89,28 @@ test.each([
  fireEvent.change(screen.getByTestId("auth-phone-input"),{target:{value:"9000000000"}});fireEvent.change(screen.getByTestId("auth-name-input"),{target:{value:"Synthetic founder"}});fireEvent.change(screen.getByTestId("auth-password-input"),{target:{value:"SyntheticPass42!"}});
  fireEvent.click(screen.getByTestId("auth-submit-btn"));await waitFor(()=>expect(registered).toHaveBeenCalledTimes(1));
  expect(registered).toHaveBeenCalledWith(expect.objectContaining({preferred_language:"hi-IN",display_name:"Synthetic founder"}));expect(signedIn).toHaveBeenCalledTimes(1);
+ });
+
+ test("ordinary same-tab business reload remembers only Telugu and returns to fresh adult choice",async()=>{
+ const fetcher=await setup(false,"te","te",false);
+ expect(screen.queryByTestId("language-start-screen")).toBeNull();
+ expect(screen.getByTestId("audience-gate")).toHaveAttribute("lang","te");
+ expect(screen.getByTestId("owner-route-hint")).toBeVisible();
+ expect(screen.queryByTestId("observed-owner-entry")).toBeNull();expect(fetcher).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByTestId("legacy-owner-saved"));
+ const entry=await screen.findByTestId("observed-owner-entry");expect(entry).toHaveTextContent("#/business");expect(entry).toHaveAttribute("data-locale","te");expect(entry).toHaveAttribute("data-auth-mode","login");
+ expect(window.sessionStorage.getItem("sahayak_owner_entry_locale")).toBe("te");
+ });
+ test("invalid remembered locale and other profiles never skip language choice",async()=>{
+ const fetcher=await setup(false,"hi","bad-locale",false);
+ expect(screen.getByTestId("language-start-screen")).toBeVisible();expect(fetcher).not.toHaveBeenCalled();
+ });
+ test("canonical profile ignores normal legacy tab language preference",async()=>{
+ const fetcher=await setup(true,"en","te",false);
+ expect(screen.getByTestId("language-start-screen")).toBeVisible();expect(fetcher).not.toHaveBeenCalled();
+ });
+ test("language or learning selection alone does not persist a legacy owner preference",async()=>{
+ const fetcher=await setup(false,"hi");expect(window.sessionStorage.getItem("sahayak_owner_entry_locale")).toBeNull();
+ fireEvent.click(screen.getByTestId("audience-learning"));await screen.findByTestId("offline-learning-practice");
+ expect(window.sessionStorage.getItem("sahayak_owner_entry_locale")).toBeNull();expect(fetcher).not.toHaveBeenCalled();
  });

@@ -66,12 +66,20 @@ type Step = "language" | "audience" | "learning" | "adultChoice" | "journey" | "
 type Frame = Readonly<{ step: Step; locale: CanvasLocale; visit: number; ownerTask?:AuthTestTask; ownerAuthMode?:"login"|"register" }>;
 
 const isPilot = (v: Language): v is CanvasLocale => v === "te" || v === "hi" || v === "en";
+const LEGACY_OWNER_LOCALE_KEY="sahayak_owner_entry_locale";
+const ordinaryLegacyEntry=!fictionalStage&&!authTestStage&&!ownerPlannerEntryProfile;
+function rememberedLegacyOwnerLocale():CanvasLocale|null{
+  // The only stored value is the language of an explicit owner entry in this tab.
+  // A business-route hint never authenticates or grants adult/AI consent.
+  if(!ordinaryLegacyEntry||typeof window==="undefined"||window.location.hash!=="#/business")return null;
+  try{const value=window.sessionStorage.getItem(LEGACY_OWNER_LOCALE_KEY);return value==="en"||value==="te"||value==="hi"?value:null;}catch{return null;}
+}
 
 // Actual application entry. Unknown/learning audiences cannot reach an adult
 // provider through URL, history or a stale button handler. No account or
 // preferences are read before a deliberate adult owner selection.
 export function BlueprintApp() {
-  const [frame, setFrame] = useState<Frame>({ step: "language", locale: "te", visit: 0 });
+  const [frame, setFrame] = useState<Frame>(()=>{const remembered=rememberedLegacyOwnerLocale();return {step:remembered?"audience":"language",locale:remembered??"te",visit:0};});
   // A route-only hint is not an identity or an adult grant. It changes only copy;
   // the owner data stays unmounted until an explicit fresh sign-in choice.
   const [ownerReturnHint,setOwnerReturnHint]=useState(()=>(ownerPlannerEntryProfile!==null||!fictionalStage&&!authTestStage)&&window.location.hash==="#/business");
@@ -82,6 +90,7 @@ export function BlueprintApp() {
   const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask, handoff?:AuthTestPlanEnvelope, ownerAuthMode?:"login"|"register") => {
     if (active.current !== basis) return;
     if(step==="owner"||step==="learning"||step==="journey"||step==="adultChoice")setOwnerReturnHint(false);
+    if(step==="owner"&&ordinaryLegacyEntry){try{window.sessionStorage.setItem(LEGACY_OWNER_LOCALE_KEY,locale);}catch{/* Language selection still works without storage. */}}
     const next: Frame = { step, locale, visit: basis.visit + 1, ...(ownerTask?{ownerTask}:{}), ...(ownerAuthMode?{ownerAuthMode}:{}) };
     active.current = next;
     setPlanHandoff(authTestStage&&step==="owner"&&handoff?handoff:null);
