@@ -412,12 +412,23 @@ async def run() -> None:
             env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL",
                    "PLAYWRIGHT_BROWSERS_PATH", "CI") if k in os.environ}
             env.update(SAHAYAK_RUN_NORMAL_OWNER_CONTRACT="1", SAHAYAK_C1_FIXTURE_HANDSHAKE=str(handshake))
+            capture = os.environ.get("SAHAYAK_CAPTURE_CONNECTED") == "1"
+            if capture:
+                assert os.environ.get("GITHUB_REF_NAME") == (
+                    "v3/jan2-normal-owner-contract-recording-" + os.environ["SAHAYAK_CAPTURE_SOURCE_SHA"]
+                )
+                for key in ("SAHAYAK_CAPTURE_SOURCE_SHA", "SAHAYAK_CAPTURE_PRODUCT_SHA",
+                            "SAHAYAK_CAPTURE_RUN_SHA", "SAHAYAK_CAPTURE_RUN_TREE"):
+                    value = os.environ[key]
+                    assert re.fullmatch(r"[a-f0-9]{40}", value)
+                    env[key] = value
+                env["SAHAYAK_CAPTURE_CONNECTED"] = "1"
             _stage = "browser canonical route"
             child = await asyncio.create_subprocess_exec(
                 "node", "e2e/normal-owner-planner-contract.cjs",
                 cwd=FRONTEND, env=env, start_new_session=True,
             )
-            async with asyncio.timeout(180):
+            async with asyncio.timeout(420 if capture else 180):
                 assert await child.wait() == 0, "Browser proof held"
             assert ingress.denied == 0 and ingress.save_requests == 2 and ingress.order_requests == 1 and len(gateway.calls) == 7
             assert ingress.language_preferences == ["te-IN", "hi-IN", "en-IN"]

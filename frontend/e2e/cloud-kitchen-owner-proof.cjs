@@ -10,7 +10,7 @@ const OPTION_FOLLOWUP = "I cannot rent a kitchen or borrow money. Can I first as
 const TASK_FOLLOWUP = "నేను అప్పు తీసుకోను. ముందుగా ఐదుగురిని భోజనం గురించి అడుగుతాను. డబ్బు ఖర్చు చేయను.";
 const RESUMED_FOLLOWUP = "I asked five people, two liked the idea but nobody has ordered. Keep my Rs 2000 limit and do not borrow. What should I do next?";
 
-async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, mockNoticeId, captureStage=async()=>{}, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
+async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, mockNoticeId, captureStage=async()=>{}, captureMoment=async()=>{}, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
   assert(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/u.test(origin), "Only disposable loopback");
   assert.equal(typeof openOwner, "function");
   assert.equal(typeof readCounts, "function");
@@ -51,7 +51,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
     const body=await r.json();
     return { body, request:method==="POST"?r.request().postDataJSON():null };
   };
-  const submit=async text=>{ await expect(q("cofounder-text-input")).toBeVisible(); await q("cofounder-text-input").fill(text); await expect(q("cofounder-send-btn")).toBeEnabled(); await q("cofounder-send-btn").click(); };
+  const submit=async text=>{ await expect(q("cofounder-text-input")).toBeVisible(); await q("cofounder-text-input").fill(text); await captureMoment("Founder explains the situation","cofounder-text-input",1400); await expect(q("cofounder-send-btn")).toBeEnabled(); await q("cofounder-send-btn").click(); };
   const screen = async (turn) => {
     await expect(q("planner-current-turn")).toBeVisible();
     const id={question:"planner-question",options:"planner-options",task:"planner-next-task"}[turn.interaction.kind];
@@ -90,17 +90,20 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   const options=await turn(()=>submit(ANSWER),"answer","en",ANSWER);
   assert.equal(options.interaction.kind,"options"); await captureStage(page,"options");
   const follow=await turn(()=>submit(OPTION_FOLLOWUP),"message","en",OPTION_FOLLOWUP);
+  await captureMoment("Check market assumptions before spending","planner-options",1800);
   assert.equal(follow.interaction.kind,"options");
   assert(follow.interaction.options.every(o=>o.unknowns.some(u=>/permissions.*platform.*fees.*payout terms/i.test(u))),"Missing explicit unverified platform-service/fee/settlement constraints");
   const selected=follow.interaction.options.find(o=>/home|pre.order|ask/i.test(o.title));
   assert(selected,"Mock oracle must produce a contextual home/no-spend choice");
   await turn(()=>q("planner-consider-"+selected.id).click(),"consider","en");
   assert.equal(prior.interaction.kind,"task");
+  await captureMoment("Choose a practical next step","planner-next-task",1900);
   // Language switch is an actual app action: no remount or new turn before founder sends.
   const beforeLocale=prior.case_ref;
   await q("lang-pill").click(); await q("lang-option-te").click();
   await expect(q("cofounder-workspace")).toHaveAttribute("lang","te");
   await expect(q("planner-next-task")).toBeVisible(); assert.deepEqual(prior.case_ref,beforeLocale);
+  await captureMoment("Continue the same conversation in Telugu","planner-next-task",1900);
   await turn(()=>submit(TASK_FOLLOWUP),"message","te",TASK_FOLLOWUP);
   assert.equal(prior.interaction.kind,"task");
   await q("lang-pill").click(); await q("lang-option-hi").click();
@@ -119,6 +122,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await q("planner-proposal-details").click();
   if(await q("planner-proposal-select").count())await q("planner-proposal-select").selectOption(capProposal.draft_id);
   await expect(q("planner-proposal-current")).toBeVisible();
+  await captureMoment("Review the suggested budget before confirming","planner-proposal-current",2000);
   const checked=await http(path+"/edit",()=>q("planner-proposal-confirm").click());
   assert.deepEqual(checked.request.confirm_draft_ids,[capProposal.draft_id]);
   assert.equal(checked.body.case_ref.case_id,caseId);
@@ -132,6 +136,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   async function save(expectedVenture, expectedRev) {
     await q("planner-save-details").click(); await expect(q("planner-save-label")).toBeVisible();
     await q("planner-save-label").fill(CASE_LABEL);
+    await captureMoment("Review and name the saved business plan","planner-save-label",1600);
     await expect(q("planner-save-confirmed")).toBeDisabled();
     await q("planner-save-confirm").check(); await expect(q("planner-save-confirmed")).toBeEnabled();
     const {body,request}=await http(path+"/review-save",()=>q("planner-save-confirmed").click());
@@ -184,6 +189,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await q(transitionId(venture)).click();
   await expect(q(transitionSubmitId(venture))).toBeDisabled();
   await q(transitionConfirmId(venture)).check();
+  await captureMoment("Confirm moving this same plan into management",transitionSubmitId(venture),1700);
   const transition=await http("/v1/cofounder/planner/ventures/"+venture+"/transition-to-management",()=>q(transitionSubmitId(venture)).click());
   assert.deepEqual(Object.keys(transition.request).sort(),["expected_venture_case_revision","founder_confirmed","locale","operation_id"].sort());
   assert.equal(transition.request.expected_venture_case_revision,2);
@@ -204,12 +210,15 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   // Distinguish this next simulated confirmed buyer from the earlier interest-only replies.
   await q("venture-add-order-open").click();
   await expect(q("venture-add-order-case")).toContainText(CASE_LABEL);
+  await captureMoment("Add an order inside this saved business","venture-add-order-case",1800);
   const day=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
   for(const [field,value] of Object.entries({buyer:"Synthetic confirmed office buyer",item:"Lunch box",quantity:"5",unit:"pack",total:"425",day}))
     await q("venture-add-order-"+field).fill(value);
+  await captureMoment("Record the confirmed synthetic buyer order","venture-add-order-total",1600);
   await q("venture-add-order-review").click();
   await expect(q("venture-add-order-review-panel")).toContainText("Lunch box");
   await expect(q("venture-add-order-save")).toBeDisabled();
+  await captureMoment("Review order details before saving","venture-add-order-review-panel",2200);
   assert.equal((await readCounts()).orders,0);
   await q("venture-add-order-confirm").check();
   const order=await http("/v1/venture-cases/"+venture+"/orders",()=>q("venture-add-order-save").click(),"POST",201);
@@ -218,12 +227,15 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   assert.equal(order.body.venture_id,venture);assert.equal(order.body.linked_case_revision,2);
   const orderId=order.body.order.id;assert(orderId);
   await expect(q("venture-linked-order-"+orderId)).toBeVisible();
+  await captureMoment("Order recorded and linked to the same business","venture-linked-order-"+orderId,2000);
   await q("venture-linked-order-check-"+orderId).click();
   await expect(q("venture-order-received")).toContainText("₹0.00");
+  await captureMoment("No payment received: do not count it as cash","venture-order-received",2000);
   await q("venture-order-material-line-0").click();
   await expect(q("material-linked-line-readback")).toContainText("Lunch box"); await captureStage(page,"linked-material");
   await q("venture-operating-return").click();
   await expect(q("venture-case-selected")).toContainText(CASE_LABEL);
+  await captureMoment("Return to the same saved business","venture-case-selected",2200);
   const linked=await page.request.get(base+"/order-workspace",{headers});
   assert.equal(linked.status(),200);
   const linkedBody=await linked.json();

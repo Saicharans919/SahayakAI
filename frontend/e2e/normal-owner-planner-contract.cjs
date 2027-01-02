@@ -2,6 +2,7 @@
 const fs=require("node:fs"),assert=require("node:assert/strict"),path=require("node:path");
 const {chromium}=require("playwright"),{expect}=require("@playwright/test");
 const {runCloudKitchenOwnerProof}=require("./cloud-kitchen-owner-proof.cjs");
+const {ConnectedCapture}=require("./connected-owner-capture.cjs");
 let stage="setup";
 (async()=>{
  assert.equal(process.env.SAHAYAK_RUN_NORMAL_OWNER_CONTRACT,"1");
@@ -10,6 +11,7 @@ let stage="setup";
  assert.equal(h.mode,"mock_injected");assert.match(origin,/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/);
  assert.notEqual(h.owner_a,h.owner_b);assert.match(h.owner_a,/^[a-f0-9-]{36}$/);
  const browser=await chromium.launch({headless:true,args:["--disable-background-networking","--disable-component-update","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--proxy-server=http://127.0.0.1:1","--proxy-bypass-list=127.0.0.1"]});
+ let recording;
  try{
   const context=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
   const page=await context.newPage(),q=id=>page.getByTestId(id),headers={"X-Sahayak-Audience":"adult"};
@@ -36,15 +38,30 @@ let stage="setup";
   };
   const captureDir=path.join(process.cwd(),"node_modules",".planner-proof","normal-owner-planner-contract","captures");
   fs.mkdirSync(captureDir,{recursive:true,mode:0o700});
+  if(process.env.SAHAYAK_CAPTURE_CONNECTED==="1"){
+   assert(process.env.SAHAYAK_CAPTURE_SOURCE_SHA&&process.env.SAHAYAK_CAPTURE_PRODUCT_SHA&&process.env.SAHAYAK_CAPTURE_RUN_SHA&&process.env.SAHAYAK_CAPTURE_RUN_TREE);
+   recording=new ConnectedCapture({page,origin,canaries:["9800000001","9800000002",h.password_a,h.password_b],
+    dir:path.join(path.dirname(captureDir),"recordings"),
+    metadata:{product_commit:process.env.SAHAYAK_CAPTURE_PRODUCT_SHA,proof_commit:process.env.SAHAYAK_CAPTURE_SOURCE_SHA,
+     recording_commit:process.env.SAHAYAK_CAPTURE_RUN_SHA,recording_tree:process.env.SAHAYAK_CAPTURE_RUN_TREE}});
+  }
   const captured=new Set();
   const captureStage=async(p,tag)=>{
    assert(["question","options","reviewed-plan","resumed-plan","management","linked-material"].includes(tag));
    assert(!captured.has(tag));assert(!await q("auth-screen").isVisible());
    stage="capture "+tag;captured.add(tag);await p.screenshot({path:path.join(captureDir,tag+".png"),fullPage:false});
+   if(recording){
+    const moments={question:["One useful follow-up question","planner-question"],options:["Compare possible business approaches","planner-options"],
+     "reviewed-plan":["Plan saved explicitly; not an order","planner-save-result"],"resumed-plan":["Same saved business and confirmed budget","planner-owner-resumed"],
+     management:["Management opened; no financial records created","owner-planner-management-receipt"],"linked-material":["Check materials against the linked order","material-linked-line-readback"]};
+    await recording.mark(...moments[tag],2300);
+    if(tag==="reviewed-plan")await recording.pause(); // no reload, logout, login or credentials in either clip
+    if(tag==="management"){await recording.pause();await recording.begin("operations","Same saved business: start managing");}
+   }
   };
   stage="normal owner browser";
-  const result=await runCloudKitchenOwnerProof({page,origin,captureStage,
-   openOwner:async()=>{await signIn();stage="mock owner mount";await expect(q("nav-cofounder").or(q("planner-owner-contract-test")).first()).toBeVisible();if(!await q("planner-owner-contract-test").isVisible())await q("nav-cofounder").click();await expect(q("planner-owner-contract-test")).toBeVisible();},
+  const result=await runCloudKitchenOwnerProof({page,origin,captureStage,captureMoment:(...args)=>recording?recording.mark(...args):Promise.resolve(),
+   openOwner:async()=>{await signIn();stage="mock owner mount";await expect(q("nav-cofounder").or(q("planner-owner-contract-test")).first()).toBeVisible();if(!await q("planner-owner-contract-test").isVisible())await q("nav-cofounder").click();await expect(q("planner-owner-contract-test")).toBeVisible();if(recording)await recording.begin("founder","Founder workspace after synthetic sign-in");},
    readCounts:async()=>{const c=await counts(context);assert.equal(c.owner,h.owner_a);return c;},
    openSavedBusiness:async (p,venture,opts={})=>{
     if(opts.relogin){
@@ -67,9 +84,11 @@ let stage="setup";
     }
     await expect(q("venture-case-item-"+venture)).toBeVisible({timeout:15000});
     if(!await q("venture-case-selected").isVisible())await q("venture-case-item-"+venture).click();
+    if(recording&&opts.relogin)await recording.begin("founder","Reopen after sign-in; credential steps omitted");
    },
    mockNoticeId:"planner-owner-contract-test",resumeId:()=>"owner-planner-resume",transitionId:()=>"owner-planner-transition-open",transitionConfirmId:()=>"owner-planner-transition-confirm",transitionSubmitId:()=>"owner-planner-transition-send"
   });
+  if(recording)await recording.pause();
   stage="other-owner denial";
   const other=await browser.newContext({serviceWorkers:"block"});
   try{
@@ -84,6 +103,7 @@ let stage="setup";
   assert.equal(witness.gateway.real_calls,0);assert.equal(witness.gateway.mock_calls,7);assert.equal(witness.planner_review_save_audits,1);assert.equal(witness.planner_review_update_audits,1);assert.equal(witness.planner_management_transition_audits,1);assert.equal(witness.orders,1);
   assert.deepEqual(await page.evaluate(()=>window.__ownerMockUnexpected),[]);
   assert(captured.has("resumed-plan")&&captured.has("management")&&captured.has("linked-material"));
+  if(recording){stage="encode actual browser frames";await recording.finish({...result.proof,ownerIsolation:true,conditionalEgressBlocked:true,captureStages:[...captured]});}
   console.log(JSON.stringify({...result.proof,ownerIsolation:true,conditionalEgressBlocked:true,captureStages:[...captured]}));
- }finally{await browser.close()}
+ }finally{if(recording)await recording.abort();await browser.close()}
 })().catch(error=>{const trace=String(error?.stack||"");const frames=[...trace.matchAll(/(normal-owner-planner-contract|cloud-kitchen-owner-proof)\.cjs:(\d+):\d+/g)].slice(0,5).map(m=>m[1]+":"+m[2]);console.error("Normal owner contract held at "+stage+"; safe frames="+frames.join(",")+"; no passing evidence");process.exitCode=1;});
