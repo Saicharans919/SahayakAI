@@ -1240,7 +1240,10 @@ async def persist_reviewed_plan_to_db(
             if payload.expected_venture_case_revision is not None
             else state.persisted_venture_revision
         )
-        if expected_v_rev is None or row.case_revision != expected_v_rev:
+        if (
+            expected_v_rev is None or state.persisted_venture_revision != expected_v_rev
+            or row.case_revision != expected_v_rev
+        ):
             raise SahayakError(
                 code="CASE_REVISION_CONFLICT",
                 message_en=f"Stale venture revision. Current revision is {row.case_revision}.",
@@ -1641,6 +1644,26 @@ async def resume_planner_case_state_from_db(
             field_name for field_name in resume_context.get("cleared_fields", [])
             if isinstance(field_name, str) and field_name in get_args(FactField)
         }
+        # Historical withdrawals precede current authoritative facts: a later
+        # explicit reconfirmation remains the latest founder decision.
+        for w_raw in resume_context.get("withdrawn_fields", []):
+            if not isinstance(w_raw, dict):
+                continue
+            f_name = str(w_raw.get("field") or "")
+            val = safe_saved_text(w_raw.get("value"), 200) or "Withdrawn by founder"
+            if f_name in get_args(FactField):
+                state.founder_statements.append(
+                    FounderStatementRecord(
+                        fact_id=f"fact-{uuid4().hex[:10]}",
+                        field=f_name,  # type: ignore[arg-type]
+                        value=val[:200],
+                        status="withdrawn",
+                        provenance="founder_confirmed_edit",
+                        is_unknown=True,
+                        reported_at_revision=new_rev,
+                    )
+                )
+
         for field_name, val in (
             ("work_place", row.work_place),
             ("sell_place", row.sell_place),
@@ -1686,7 +1709,13 @@ async def resume_planner_case_state_from_db(
             f_name = str(stmt_raw.get("field") or "")
             if (
                 f_name not in get_args(FactField) or f_name == "financing_requested"
-                or f_name in restored_fields
+                or (
+                    f_name in restored_fields
+                    and not (
+                        f_name in cleared_fields and stmt_raw.get("is_unknown")
+                        and f_name not in state.current_statement_map()
+                    )
+                )
                 or (f_name in cleared_fields and not stmt_raw.get("is_unknown"))
             ):
                 continue
@@ -1710,23 +1739,6 @@ async def resume_planner_case_state_from_db(
                 )
             )
             restored_fields.add(f_name)
-        for w_raw in resume_context.get("withdrawn_fields", []):
-            if not isinstance(w_raw, dict):
-                continue
-            f_name = str(w_raw.get("field") or "")
-            val = safe_saved_text(w_raw.get("value"), 200) or "Withdrawn by founder"
-            if f_name in get_args(FactField):
-                state.founder_statements.append(
-                    FounderStatementRecord(
-                        fact_id=f"fact-{uuid4().hex[:10]}",
-                        field=f_name,  # type: ignore[arg-type]
-                        value=val[:200],
-                        status="withdrawn",
-                        provenance="founder_confirmed_edit",
-                        is_unknown=True,
-                        reported_at_revision=new_rev,
-                    )
-                )
 
         if resume_context:
             # Only same active revision and same civil date can restore the

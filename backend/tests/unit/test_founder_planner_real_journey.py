@@ -849,6 +849,23 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
             )
             assert r_edit.status_code == 200, r_edit.text
             revised_ref = r_edit.json()["case_ref"]
+            # Earlier withdrawal followed by explicit re-confirmation must
+            # remain historical, not supersede the later current equipment.
+            for patch in (
+                {"field": "resources_equipment", "action": "withdraw", "reason": "Old toolkit returned"},
+                {"field": "resources_equipment", "action": "set", "value": "Borrowed repair toolkit"},
+            ):
+                r_reconfirm = await client.post(
+                    f"/v1/cofounder/planner/cases/{revised_ref['case_id']}/edit",
+                    headers=headers1, json={
+                        "expected_revision": revised_ref["revision"],
+                        "expected_snapshot_id": revised_ref["snapshot_id"],
+                        "expected_as_of": revised_ref["as_of"],
+                        "locale": "en", "updates": [patch],
+                    },
+                )
+                assert r_reconfirm.status_code == 200, r_reconfirm.text
+                revised_ref = r_reconfirm.json()["case_ref"]
             r_refresh = await client.post(
                 "/v1/cofounder/planner/turn",
                 headers=headers1,
@@ -950,6 +967,12 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
             assert confirmed["available_capital"]["paise_value"] == 200000
             assert confirmed["cash_pool"]["value"] == "business_only"
             assert confirmed["resources_equipment"]["value"] == "Borrowed repair toolkit"
+            equipment_history = [
+                f for f in resumed["case_detail"]["founder_statements"]
+                if f["field"] == "resources_equipment"
+            ]
+            assert any(f["status"] == "withdrawn" for f in equipment_history)
+            assert equipment_history[-1]["status"] == "current"
             assert confirmed["work_place"]["value"] == "Home workshop"
             cash_schedule = resumed["case_detail"]["confirmed_dated_cash_schedule"]
             assert cash_schedule["opening_cash_paise"] == 200000
@@ -1035,6 +1058,10 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
                 if f["status"] == "current" and not f["is_unknown"]
             }
             assert not {"resources_equipment", "work_place"} & current2.keys()
+            assert any(
+                f["field"] == "work_place" and f["status"] == "current" and f["is_unknown"]
+                for f in refreshed_detail["founder_statements"]
+            )
             assert current2["skills"]["value"] == "Repair mixers and fans"
             assert current2["available_capital"]["paise_value"] == 200000
             assert refreshed_detail["confirmed_dated_cash_schedule"] == cash_schedule
@@ -1120,6 +1147,23 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
                 },
             )
             assert current_patch.status_code == 200, current_patch.text
+            # A stale planner session must not rebase itself by guessing the
+            # new current durable venture revision. Its bound rev2 stays stale.
+            older_ref = refreshed_detail["case_ref"]
+            stale_rebase = await client.post(
+                f"/v1/cofounder/planner/cases/{older_ref['case_id']}/review-save",
+                headers=headers2,
+                json={
+                    "expected_revision": older_ref["revision"],
+                    "expected_snapshot_id": older_ref["snapshot_id"],
+                    "expected_as_of": older_ref["as_of"],
+                    "founder_confirmed": True, "plan_label": "Must not overwrite review",
+                    "operation_id": f"op-stale-rebase-{uuid4().hex[:8]}",
+                    "link_existing_venture_id": venture_id,
+                    "expected_venture_case_revision": 3,
+                },
+            )
+            assert stale_rebase.status_code == 409, stale_rebase.text
             stale_resume = await client.post(
                 f"/v1/cofounder/planner/ventures/{venture_id}/resume",
                 headers=headers2,
