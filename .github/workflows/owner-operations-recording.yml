@@ -186,6 +186,36 @@ jobs:
           if ! (cd frontend && npx playwright test e2e/v3_integrated_live.spec.ts \
             --grep 'saved business workspace preserves one identity across linked order, payments, material check, updated plan and return' \
             --workers=1 --retries=0 --trace=off --reporter=json) >"$logs/test.json" 2>"$logs/test.stderr"; then
+            python - "$logs/test.json" <<'PY_SAFE_DIAG'
+          import json, re, sys
+          from pathlib import Path
+          gates = ("reviewed isolated workflow only", "fresh private runner directory only", "health unavailable",
+                   "test cookie/mock/egress health required", "auth form, credential or non-loopback page present",
+                   "real synthetic authenticated owner required", "actual cookie-only session required",
+                   "owner must start with no cases", "capture budget", "capture safety/stage gate",
+                   "capture safety changed", "incomplete actual journey", "insufficient actual frames",
+                   "MP4 proof failed", "capture safety changed during encoding")
+          try:
+              report = json.loads(Path(sys.argv[1]).read_text())
+              errors = []
+              def visit(value):
+                  if isinstance(value, dict):
+                      for k, v in value.items():
+                          if k in ("error", "errors") and isinstance(v, (dict, list)):
+                              errors.append(json.dumps(v))
+                          visit(v)
+                  elif isinstance(value, list):
+                      for v in value: visit(v)
+              visit(report)
+              raw = "\n".join(errors)
+              found = next((gate for gate in gates if "Owner capture held: " + gate in raw), None)
+              if found: print("Closed diagnostic gate:", found)
+              else: print("Closed diagnostic gate: test_or_encoder_failure")
+              locations = sorted(set(re.findall(r"(owner-operations-capture\.ts|v3_integrated_live\.spec\.ts):(\d{1,4}):(\d{1,4})", raw)))
+              for file, line, column in locations[:8]: print("Known source location:", file, line, column)
+          except Exception:
+              print("Closed diagnostic gate: unreadable_report")
+          PY_SAFE_DIAG
             echo "Actual recording test held; private diagnostics withheld."; exit 1
           fi
           # Verify one passed non-skipped test including cross-owner isolation.
