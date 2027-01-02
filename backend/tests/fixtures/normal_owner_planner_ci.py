@@ -198,6 +198,9 @@ class ClosedIngress:
         post = path in {"/v1/auth/login", "/v1/auth/logout", "/v1/consents", "/v1/cofounder/planner/turn"} or save or bool(re.fullmatch(r"/v1/(?:cofounder/planner/ventures/[a-f0-9-]{36}/(?:resume|transition-to-management)|cofounder/planner/cases/[A-Za-z0-9._:-]+/edit|venture-cases/[a-f0-9-]{36}/orders)", path))
         if not ((method == "GET" and (api_read or static)) or (method == "POST" and post)):
             self.denied += 1
+            parts = path.split("/")
+            category = parts[2] if len(parts)>2 and parts[2] in ("auth", "context", "ops", "venture-cases", "cofounder", "finance", "consents", "config") else "other"
+            print(f"Closed ingress denied category={category} method={method if method in ('GET', 'POST', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS') else 'other'}", flush=True)
             return await Response(status_code=403)(scope, receive, send)
         order = bool(re.fullmatch(r"/v1/venture-cases/[a-f0-9-]{36}/orders", path)) and method == "POST"
         if save or order:
@@ -449,7 +452,10 @@ async def run() -> None:
 if __name__ == "__main__":
     try:
         asyncio.run(run())
-    except Exception:
+    except Exception as exc:
+        import traceback
+        local_frames = [str(frame.lineno) for frame in traceback.extract_tb(exc.__traceback__) if Path(frame.filename).name == 'normal_owner_planner_ci.py']
+        print('Safe fixture frame lines=' + ','.join(local_frames[-5:]), flush=True)
         # Never render a traceback containing connection URLs, tokens,
         # generated passwords, or browser login arguments in CI logs.
         raise SystemExit(f"Canonical planner browser/DB proof held at {_stage}; no successful result recorded") from None
