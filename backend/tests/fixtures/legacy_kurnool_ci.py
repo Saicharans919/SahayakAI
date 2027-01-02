@@ -95,14 +95,15 @@ class Ingress:
         path=scope["path"];method=scope["method"]
         reads={"/v1/config/bootstrap","/v1/auth/session","/v1/auth/me","/v1/context/business-profile","/v1/context/capital-firewall",
             "/v1/consents","/v1/context/business-profile/reviewed-basis","/v1/venture-cases","/v1/ops/orders","/v1/ops/inventory","/v1/ops/udhaar",
-            "/v1/finance/scenarios","/v1/compiler/transactions","/v1/ops/transactions","/v1/finance/transactions"}
+            "/v1/finance/scenarios","/v1/ops/daily-actions","/v1/compiler/transactions","/v1/ops/transactions","/v1/finance/transactions"}
         dynamic=bool(re.fullmatch(r"/v1/venture-cases/[a-f0-9-]{36}(?:/(?:quotes|reviewed-plan|order-workspace))?",path))
         static=path=="/" or (not path.startswith("/v1/") and (DIST/path.lstrip("/")).resolve().is_relative_to(DIST.resolve()) and (DIST/path.lstrip("/")).is_file())
         posts={"/v1/auth/login","/v1/auth/logout","/v1/cofounder/stream","/v1/cofounder/apply","/v1/compiler/preview"}
         allowed=method=="GET" and (path in reads or dynamic or static) or method=="POST" and path in posts or method=="PATCH" and path=="/v1/auth/preferences"
         if not allowed:
             self.denied+=1;cat=path.split("/")[2] if path.startswith("/v1/") else "static"
-            print("Closed legacy ingress category",cat,"method",method,flush=True)
+            leaf=path.rsplit("/",1)[-1]
+            print("Closed legacy ingress category",cat,"leaf",leaf if leaf in {"daily-actions","ledger","transactions","status","business-profile","capital-firewall","orders","inventory","udhaar","scenarios","session","me"} else "other","method",method,flush=True)
             return await Response(status_code=403)(scope,receive,send)
         if method=="POST" and path in {"/v1/cofounder/stream","/v1/cofounder/apply","/v1/compiler/preview"}:
             buf=bytearray()
@@ -209,21 +210,27 @@ async def run():
             env.update(SAHAYAK_RUN_LEGACY_KURNOOL_CI="1",SAHAYAK_LEGACY_HANDSHAKE=str(p))
             STAGE="actual legacy browser"
             child=await asyncio.create_subprocess_exec("node","e2e/legacy-kurnool-ci.cjs",cwd=ROOT/"frontend",env=env)
-            require(await asyncio.wait_for(child.wait(),180)==0,"browser_hold")
+            browser_exit=await asyncio.wait_for(child.wait(),180)
             STAGE="direct SQL witness"
             async with admin.connect() as con:
                 facts=(await con.execute(text("SELECT fact_key,fact_value,status,provenance FROM founder_context WHERE founder_id=:fid AND superseded_by IS NULL"),{"fid":owner})).all()
                 rows=(await con.execute(text("SELECT txn_type,amount,committed_status,operation_id,note FROM transactions WHERE founder_id=:fid"),{"fid":owner})).all()
+                f={row[0]:row[1] for row in facts if row[2]=="confirmed"}
+                cap=f.get("capital_firewall",{})
+                profile=f.get("business_profile",{})
+                try:
+                    cap_match=Decimal(cap.get("total_savings_inr","-1"))==5000 and Decimal(cap.get("household_reserve_inr","-1"))==2000 and Decimal(cap.get("business_limit_inr","-1"))==3000
+                except (ArithmeticError,TypeError,ValueError):cap_match=False
+                profile_match=profile.get("offering_name")==LABEL and profile.get("business_category")=="food"
+                money_match=sorted((r[0],r[1],r[2]) for r in rows)==sorted([("sale",Decimal(700),"committed"),("expense",Decimal(300),"committed"),("expense",Decimal(150),"committed")]) and len({r[3] for r in rows})==3
+                named_match=any(r[0]=="expense" and r[1]==Decimal(300) and "పాలు" in (r[4] or "") and "టీ పొడి" not in (r[4] or "") for r in rows) and any(r[0]=="expense" and r[1]==Decimal(150) and "టీ పొడి" in (r[4] or "") and "పాలు" not in (r[4] or "") for r in rows)
+                print("Closed SQL actual witness",json.dumps({"browser_exit":browser_exit,"confirmed_cash_match":cap_match,"business_profile_match":profile_match,"exact_three_money_rows":money_match,"distinct_expense_notes":named_match,"rows":len(rows),"apply_count":len(ingress.applies),"stream_count":len(ingress.streams),"fixture_model_calls":len(fixture.calls),"real_model_calls":0}),flush=True)
+                # Preserve browser failure even when DB writes were independently verified.
+                require(browser_exit==0,"browser_hold")
                 if baseline:
                     require(not facts and not rows and not ingress.applies,"baseline_no_write")
                 else:
-                    f={row[0]:row[1] for row in facts if row[2]=="confirmed"}
-                    cap=f["capital_firewall"]
-                    require(Decimal(cap["total_savings_inr"])==5000 and Decimal(cap["household_reserve_inr"])==2000 and Decimal(cap["business_limit_inr"])==3000,"db_confirmed_cash")
-                    require(f["business_profile"]["offering_name"]==LABEL and f["business_profile"]["business_category"]=="food","db_business")
-                    require(sorted((r[0],r[1],r[2]) for r in rows)==sorted([("sale",Decimal(700),"committed"),("expense",Decimal(300),"committed"),("expense",Decimal(150),"committed")]) and len({r[3] for r in rows})==3,"db_exact_money")
-                    require(any(r[0]=="expense" and r[1]==Decimal(300) and "పాలు" in (r[4] or "") and "టీ పొడి" not in (r[4] or "") for r in rows) and
-                            any(r[0]=="expense" and r[1]==Decimal(150) and "టీ పొడి" in (r[4] or "") and "పాలు" not in (r[4] or "") for r in rows),"db_named_expenses")
+                    require(cap_match and profile_match and money_match and named_match,"db_exact_receipts")
                     require(len(ingress.applies)==4 and len(ingress.streams)==5,"actual_request_count")
                 print("Legacy Kurnool synthetic "+("baseline observation" if baseline else "regression")+" SQL PASS; fixture model calls="+str(len(fixture.calls))+", real=0, setup="+str(bool(facts))+", transactions="+str(len(rows)),flush=True)
             require(ingress.denied==0,"closed_ingress_denied")

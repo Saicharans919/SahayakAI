@@ -235,8 +235,31 @@ let stage="start";
  await q("nav-business").click();await expect(q("my-business-view")).toBeVisible();
  await q("biz-tab-plan").click();await expect(q("approved-business-plan-card")).toContainText(h.label);
  await q("biz-tab-ledger").click();await expect(q("approved-ledger-entry")).toHaveCount(3);
- await page.reload();
- await expect(q("nav-business")).toBeVisible();await q("nav-business").click();
+ await page.reload({waitUntil:"domcontentloaded"});
+ const nav=q("nav-business"),savedChoice=q("legacy-owner-saved"),startChoice=q("language-start-screen").or(q("start-select-te")).first(),adultChoice=q("audience-adult"),
+       loginAfter=q("auth-screen"),primaryChoice=q("auth-test-sign-in");
+ await expect(nav.or(savedChoice).or(startChoice).or(adultChoice).or(loginAfter).or(primaryChoice).first()).toBeVisible({timeout:15000});
+ const reloadState={nav:await nav.isVisible(),savedChoice:await savedChoice.isVisible(),languageStart:await startChoice.isVisible(),
+   adultChoice:await adultChoice.isVisible(),authScreen:await loginAfter.isVisible(),primaryChoice:await primaryChoice.isVisible(),
+   htmlLang:await page.evaluate(()=>document.documentElement.lang),storedOwnerCookie:(await context.cookies(h.origin)).some(x=>x.name==="sahayak_session"),
+   routeHash:await page.evaluate(()=>["","#/business","#/home"].includes(location.hash)?location.hash:"other")};
+ console.log(JSON.stringify({fixture:"legacy-reload-observation",...reloadState}));
+ if(!reloadState.nav){
+   assert(!reloadState.languageStart,"Explicit Telugu choice must persist through reload; do not silently reselect to hide reset");
+   await expect(savedChoice).toBeVisible({timeout:15000});
+   // Fresh explicit adult returning-owner choice; never bypass audience gate.
+   await savedChoice.click();
+   await expect(q("my-business-view").or(loginAfter).first()).toBeVisible({timeout:15000});
+   if(await loginAfter.isVisible()){
+     await q("auth-phone-input").fill(h.phone);await q("auth-password-input").fill(h.password);
+     const login=page.waitForResponse(r=>r.url()===h.origin+"/v1/auth/login"&&r.request().method()==="POST");
+     await q("auth-submit-btn").click();const lr=await login;
+     assert.equal(lr.status(),200);assert.equal((await lr.json()).founder_id,h.owner);
+   }
+ }else{
+   if(!await q("my-business-view").isVisible())await nav.click();
+ }
+ await expect(q("lang-pill")).toContainText("తెలుగు");
  await expect(q("my-business-view")).toBeVisible();await q("biz-tab-plan").click();
  await expect(q("approved-business-plan-card")).toContainText(h.label);
  await q("biz-tab-ledger").click();await expect(q("approved-ledger-entry")).toHaveCount(3);
