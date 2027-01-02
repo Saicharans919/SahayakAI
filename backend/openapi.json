@@ -21299,6 +21299,163 @@
         "title": "VentureObserved",
         "type": "object"
       },
+      "VentureOrderChoice": {
+        "properties": {
+          "customer_label": {
+            "title": "Customer Label",
+            "type": "string"
+          },
+          "linked_case_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Case Revision"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "order_status": {
+            "title": "Order Status",
+            "type": "string"
+          },
+          "order_version": {
+            "title": "Order Version",
+            "type": "integer"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For"
+          }
+        },
+        "required": [
+          "order_id",
+          "customer_label",
+          "scheduled_for",
+          "order_status",
+          "order_version",
+          "linked_case_revision"
+        ],
+        "title": "VentureOrderChoice",
+        "type": "object"
+      },
+      "VentureOrderLinkRequest": {
+        "additionalProperties": false,
+        "description": "Explicitly attribute one existing order; never create or modify it.",
+        "properties": {
+          "expected_case_revision": {
+            "minimum": 1.0,
+            "title": "Expected Case Revision",
+            "type": "integer"
+          },
+          "expected_order_version": {
+            "minimum": 1.0,
+            "title": "Expected Order Version",
+            "type": "integer"
+          },
+          "founder_confirmed": {
+            "title": "Founder Confirmed",
+            "type": "boolean"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "expected_case_revision",
+          "expected_order_version",
+          "founder_confirmed"
+        ],
+        "title": "VentureOrderLinkRequest",
+        "type": "object"
+      },
+      "VentureOrderLinkResponse": {
+        "properties": {
+          "already_linked": {
+            "title": "Already Linked",
+            "type": "boolean"
+          },
+          "linked_case_revision": {
+            "title": "Linked Case Revision",
+            "type": "integer"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "order_id",
+          "linked_case_revision",
+          "already_linked"
+        ],
+        "title": "VentureOrderLinkResponse",
+        "type": "object"
+      },
+      "VentureOrderWorkspaceResponse": {
+        "properties": {
+          "available_orders": {
+            "items": {
+              "$ref": "#/components/schemas/VentureOrderChoice"
+            },
+            "title": "Available Orders",
+            "type": "array"
+          },
+          "case_revision": {
+            "title": "Case Revision",
+            "type": "integer"
+          },
+          "limited": {
+            "title": "Limited",
+            "type": "boolean"
+          },
+          "linked_orders": {
+            "items": {
+              "$ref": "#/components/schemas/VentureOrderChoice"
+            },
+            "title": "Linked Orders",
+            "type": "array"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "case_revision",
+          "linked_orders",
+          "available_orders",
+          "limited"
+        ],
+        "title": "VentureOrderWorkspaceResponse",
+        "type": "object"
+      },
       "VentureQuoteCreateRequest": {
         "properties": {
           "amount_paise": {
@@ -29858,6 +30015,114 @@
           }
         ],
         "summary": "Build a deterministic DecisionReceiptV1 bound directly to persisted venture facts & written quotes (EVID-06, EVID-10)",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/order-links": {
+      "post": {
+        "description": "Confirm an immutable case/order association; create no order or ledger record.",
+        "operationId": "link_venture_order_v1_venture_cases__venture_id__order_links_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureOrderLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureOrderLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Link Venture Order",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/order-workspace": {
+      "get": {
+        "description": "Read linked and unassigned existing orders, under owner RLS, without moving anything.",
+        "operationId": "get_venture_order_workspace_v1_venture_cases__venture_id__order_workspace_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureOrderWorkspaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Venture Order Workspace",
         "tags": [
           "venture-cases"
         ]

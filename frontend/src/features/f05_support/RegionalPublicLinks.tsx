@@ -109,7 +109,7 @@ const schemeDirectoryCopy = {
   hi: {title: "स्थानीय सरकारी वेबसाइटें देखें", question: "जहाँ आप यह कारोबार करते हैं, वही इलाका चुनें, जहाँ रहते हैं, बेचते हैं या सामान पहुँचाते हैं वह नहीं। दूसरा इलाका या पता नहीं भी चुन सकते हैं। खाने के कारोबार की जानकारी अलग से चुनें।"},
 } as const;
 
-export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {language: Language; visit: object; currentVisit: () => boolean; purpose?: "establishment" | "schemes"}) {
+export function RegionalPublicLinks({language, visit, currentVisit, purpose, savedWorkAreaLabel}: {language: Language; visit: object; currentVisit: () => boolean; purpose?: "establishment" | "schemes"; savedWorkAreaLabel?: string | null}) {
   const c = copy[language];
   const schemeDirectory = purpose === "schemes";
   const establishment = purpose === "establishment" || schemeDirectory;
@@ -117,6 +117,16 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
   // The Schemes directory also preserves the prior district-only Kurnool
   // information route; it must never be mistaken for its municipal scope.
   const options = schemeDirectory ? [...establishmentAreas, entries[5]] as const : establishment ? establishmentAreas : entries;
+  // A full exact menu label from a re-confirmed saved case is only a draft.
+  // Never infer a city/district from free text, PIN, partial name or Test label.
+  const exactSaved = schemeDirectory && typeof savedWorkAreaLabel==="string"
+    ? options.filter(entry=>entry.en===savedWorkAreaLabel||entry.te===savedWorkAreaLabel||entry.hi===savedWorkAreaLabel):[];
+  const savedDraft = exactSaved.length===1?exactSaved[0].id:"";
+  const savedDraftCopy = {
+    en:"Draft choice from the saved work-place label, not a location check. Confirm you actually work here.",
+    te:"సేవ్ చేసిన పని చోటు పేరు నుంచి ఎంచుకున్నది మాత్రమే. ప్రాంతాన్ని తనిఖీ చేయలేదు. మీరు నిజంగా ఇక్కడే పని చేస్తారో నిర్ధారించండి.",
+    hi:"सेव की गई काम की जगह के नाम से लिया चुनाव है, जगह की जाँच नहीं हुई। पुष्टि करें कि आप सच में यहाँ काम करते हैं।",
+  } as const;
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
   const [chosen, setChosen] = useState<{id: string}>({id: ""});
   const [confirmed, setConfirmed] = useState<{id: string} | null>(null);
@@ -136,12 +146,12 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
   };
   useLayoutEffect(() => {
     live.current = true;
-    const blank = {id: ""}; currentChoice.current = blank; currentConfirmation.current = null;
+    const blank = {id: savedDraft}; currentChoice.current = blank; currentConfirmation.current = null;
     foodCurrent.current=null;setFood(null);
     supportCurrent.current=null;setSupport(null);
     setChosen(blank); setConfirmed(null);
     return () => { live.current = false; currentConfirmation.current = null; foodCurrent.current=null; supportCurrent.current=null; };
-  }, [language, visit, purpose]);
+  }, [language, visit, purpose, savedDraft]);
   const active = () => live.current && currentVisit() && (!establishment || detailsRef.current?.open === true);
   const canShow = selection && confirmed === chosen && currentChoice.current === chosen && active();
   const markapur = selection?.id === markapurEstablishment.id;
@@ -166,6 +176,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
         {options.map(entry => <option key={entry.id} value={entry.id}>{entry[language]}</option>)}
       </select>
     </label>
+    {savedDraft && chosen.id===savedDraft && !canShow && <p data-testid="regional-saved-work-draft" role="note">{savedDraftCopy[language]}</p>}
     {selection && !canShow && <button type="button" className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-bold" data-testid="regional-public-confirm"
       onClick={() => { if (active() && currentChoice.current === chosen) {currentConfirmation.current = chosen; setConfirmed(chosen);} }}>{c.confirm}</button>}
     {canShow && establishment && !markapur && !kurnoolDistrict && <ScopedInquiry key={selection.id} area={selection} language={language}

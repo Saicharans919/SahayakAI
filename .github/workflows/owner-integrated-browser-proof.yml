@@ -42,13 +42,15 @@ jobs:
             cookie_strict: "0"
             pattern: "Blueprint-v3 live integrated E2E"
             expected: "2"
+            ledger_ui: "false"
           - profile: strict-cookie
             cookie: "true"
             audience: "true"
             integrated: "0"
             cookie_strict: "1"
             pattern: "Blueprint-v3 strict cookie-only"
-            expected: "1"
+            expected: "2"
+            ledger_ui: "true"
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -105,6 +107,7 @@ jobs:
       VITE_RENDER_READ_ONLY_STAGING: "false"
       VITE_RENDER_AUTH_TEST: "false"
       VITE_ENABLE_QA_INSPECTOR: "false"
+      VITE_ENABLE_ORDER_LEDGER_UI: ${{ matrix.ledger_ui }}
       VITE_ENABLE_LOCAL_OPENING_VOICE: "false"
       VITE_ENABLE_LOCAL_DECISION_READ_ALOUD: "false"
       VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API: "false"
@@ -140,6 +143,26 @@ jobs:
           # Only public policy/support fixtures. Never seed demo credentials or
           # real owner data; tests themselves create fresh synthetic accounts.
           (cd backend && uv run --no-sync python scripts/seed_policy.py && uv run --no-sync python scripts/seed_support_resources.py)
+
+      - name: Verify scoped existing-order linkage on disposable PostgreSQL
+        if: matrix.profile == 'compatibility'
+        working-directory: backend
+        env:
+          RUN_LIVE_DB_TESTS: "1"
+          CORS_ORIGINS: http://localhost:5173
+        run: |
+          test_report="$RUNNER_TEMP/venture-order-workspace.xml"
+          uv run --no-sync pytest -q tests/contract/test_venture_order_workspace.py -k "saved_case_order_link_roundtrip" --junitxml "$test_report"
+          python - "$test_report" <<'PY_GATE'
+          import sys
+          import xml.etree.ElementTree as ET
+          cases = ET.parse(sys.argv[1]).getroot().findall(".//testcase")
+          if len(cases) != 1 or cases[0].get("name") != "test_saved_case_order_link_roundtrip_isolated_and_replay":
+              raise SystemExit("Expected exactly one live same-case order association contract test")
+          if any(cases[0].find(tag) is not None for tag in ("skipped", "error", "failure")):
+              raise SystemExit("Live saved-case/order contract must pass without skips")
+          print("Live saved-case/order linkage contract passed, no skips")
+          PY_GATE
 
       - name: Build exact owner browser test profile
         working-directory: frontend

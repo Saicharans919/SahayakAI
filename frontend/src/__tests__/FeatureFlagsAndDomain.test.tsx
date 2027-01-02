@@ -104,6 +104,26 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("మీ పని చేసే చోటుకు ఇప్పటి ప్రభుత్వ నియమాలు ఇంకా చూడలేదు");
     expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("ఏ అనుమతి కావాలి, మీకు ఏ పథకం వస్తుందో ఇప్పుడే చెప్పలేం");
     expect(screen.getByTestId("f05-scheme-question")).toBeVisible();
+
+    // Official browsing is a separate namespace and starts with no matched cards.
+    const sources = screen.getByTestId("official-source-topic-directory");
+    expect(sources).toBeVisible();
+    expect(sources).toHaveTextContent("మీకు ఈ పథకాలు వస్తాయని కాదు");
+    expect(screen.queryAllByTestId(/^official-source-card-/)).toHaveLength(0);
+    expect(screen.queryByTestId("regional-food-link")).not.toBeInTheDocument();
+    expect(screen.getByTestId("f05-flow")).not.toHaveTextContent(/FSSAI|tiffin|టిఫిన్|Vishwakarma|విశ్వకర్మ/i);
+
+    // The founder can explicitly browse neutral registration/training references.
+    // This neither infers an activity-specific programme nor creates a scheme result.
+    fireEvent.click(screen.getByTestId("official-source-topic-micro"));
+    expect(screen.getByTestId("official-source-card-udyam")).toBeVisible();
+    expect(screen.getByTestId("official-source-card-esdp")).toBeVisible();
+    expect(screen.queryByTestId("official-source-card-vending")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("official-source-card-svanidhi")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("regional-food-link")).not.toBeInTheDocument();
+    expect(screen.getByTestId("f05-flow")).not.toHaveTextContent(/FSSAI|tiffin|టిఫిన్|Vishwakarma|విశ్వకర్మ/i);
+    expect(screen.queryAllByTestId(/^scheme-/)).toHaveLength(0);
+    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("ఏ అనుమతి కావాలి, మీకు ఏ పథకం వస్తుందో ఇప్పుడే చెప్పలేం");
   });
 
   it("A22: Feature Flag isolation hides Udhaar, Storefront, Teach-Back & Offline Sync cleanly", async () => {

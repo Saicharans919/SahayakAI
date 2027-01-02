@@ -1,0 +1,102 @@
+import "@testing-library/jest-dom/vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import type { AuthTokenResponse, VentureCaseResponse } from "../api/client";
+
+const A="a1000000-0000-4000-8000-000000000001", B="a1000000-0000-4000-8000-000000000002";
+const PLAN="11111111-1111-4111-8111-111111111111", OTHER="22222222-2222-4222-8222-222222222222";
+const row=(id:string,label:string,rev:number):VentureCaseResponse=>({
+  id,venture_id:id,label,entry_mode:"challenge_idea",business_category:"custom",status:"active",case_revision:rev,
+  work_place:"Test work",sell_place:"Test sell",channel:"Test pickup",authored_text:"Test idea",confirmed_facts:{},withdrawn_dependencies:[],
+  created_at:"2027-01-02T00:00:00Z",updated_at:"2027-01-02T00:00:00Z",
+});
+const noop=()=>{};
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();document.cookie="sahayak_csrf=;Max-Age=0;path=/";});
+async function setup(){
+  vi.resetModules();
+  vi.stubEnv("VITE_RENDER_AUTH_TEST","true");vi.stubEnv("VITE_USE_COOKIE_SESSION","true");vi.stubEnv("VITE_ENABLE_ORDER_LEDGER_UI","false");
+  vi.stubGlobal("fetch",vi.fn(()=>Promise.reject(Error("No network"))));
+  // Test actual tab containment and the case panel, not independent stock/finance UI internals.
+  vi.doMock("../app/lazyScreens",async()=>({
+    F01UnderstandShell:()=>null,F02StartShell:()=>null,F03MoneyShell:()=>null,
+    F04OperateShell:({stockOnly}:{stockOnly:boolean})=><div data-testid="test-stock-route">{String(stockOnly)}</div>,
+    F05SupportShell:(await import("../features/f05_support")).F05SupportShell,
+  }));
+  const {apiClient}=await import("../api/client");
+  const {SessionProvider,useSession}=await import("../app/SessionProvider");
+  const {MyBusinessView}=await import("../screens/MyBusinessView");
+  const {FALLBACK_DOMAIN_PACKS}=await import("../i18n/domainPacksFallback");
+  const {getTranslations}=await import("../i18n");
+  const {EMPTY_COFOUNDER_STATE}=await import("../app/coFounderStore");
+  let owner=A,revision=1;
+  document.cookie="sahayak_csrf=workspace-test;path=/";
+  vi.spyOn(apiClient,"getBootstrap").mockRejectedValue(Error("offline"));
+  vi.spyOn(apiClient,"getMe").mockImplementation(async()=>({id:owner,display_name:"Test founder",has_pin:false,
+    inactivity_timeout_sec:300,preferred_language:"en-IN",pin_failed_attempts:0,practice_mode_enabled:false}));
+  vi.spyOn(apiClient,"getBusinessProfile").mockResolvedValue({business_category:"retail_vending",entry_mode:"already_running",
+    offering_name:"Test profile",unit_label:"pack",daily_hours:"2",skills:[],equipment:[],status:"confirmed",economic_archetype:"make_to_order",
+    offer_card_type:"menu",requires_fssai:false,version:1});
+  vi.spyOn(apiClient,"getCapitalFirewall").mockRejectedValue(Error("offline"));
+  vi.spyOn(apiClient,"listConsents").mockResolvedValue({consents:[],dpdp_notice:"Test"});
+  vi.spyOn(apiClient,"listVentureCases").mockImplementation(async()=>({cases:owner===A?[row(OTHER,"Test second business",1),row(PLAN,"Test primary business",revision)]:[]}));
+  vi.spyOn(apiClient,"listVentureQuotes").mockResolvedValue({quotes:[]});
+  const writes=vi.spyOn(apiClient,"createVentureCase");
+  const link=vi.spyOn(apiClient,"linkExistingVentureOrder").mockRejectedValue(Error("G2 cannot link an order"));
+  const workspaceRead=vi.spyOn(apiClient,"getVentureOrderWorkspace").mockRejectedValue(Error("G2 cannot read the link workspace"));
+  const caseEdit=vi.spyOn(apiClient,"updateVentureCase").mockRejectedValue(Error("G2 cannot update case details"));
+  const pack=FALLBACK_DOMAIN_PACKS[0]!;
+  function Host(){
+    const s=useSession();
+    const login=(id:string)=>{owner=id;s.setSessionFromAuth({founder_id:id,display_name:"Test founder",access_token:"synthetic",csrf_token:"workspace-test",preferred_language:"en-IN"} as AuthTokenResponse)};
+    return <><button onClick={()=>login(A)}>Login A</button><button onClick={()=>login(B)}>Login B</button>
+      {s.phase==="authenticated"&&<MyBusinessView t={getTranslations(s.effectiveLanguage)} language={s.effectiveLanguage} authToken={s.authToken}
+        hideAmounts={s.hideAmounts} silentMode practiceMode={s.practiceMode} founderName={s.founderName} domainPacks={[pack]} activePack={pack} sliceFlags={s.sliceFlags}
+        onboarding={{businessCategory:"retail_vending",entryMode:"already_running",offeringName:"Test profile",unitLabel:"pack",skills:[],dailyHours:2,equipment:[],totalSavingsInr:0,householdReserveInr:0,businessLimitInr:0,confirmed:false}}
+        capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask="plan"
+        onUpdateOnboarding={noop} onSelectCategory={noop} onStartPractice100={noop} onOpenMoneySafety={noop} onPendingSyncChange={noop} onAskCoFounder={noop} onCaptionUpdate={noop}/>}
+    </>;
+  }
+  render(<SessionProvider initialLanguage="en" requireFreshAuth><Host/></SessionProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"Login A"}));
+  await act(async()=>{await vi.dynamicImportSettled();});
+  await screen.findByTestId("venture-case-item-"+PLAN);
+  return {writes,link,workspaceRead,caseEdit,advanceRevision:()=>{revision=4;}};
+}
+test("owner chooses an exact saved case, returns to refreshed revision after stock, and retires case context at account replacement",async()=>{
+ const f=await setup();
+ // Two already-saved cases: don't infer the current business.
+ expect(screen.queryByTestId("venture-case-selected")).toBeNull();
+ expect(screen.queryByTestId("venture-case-create-form")).toBeNull();
+ fireEvent.click(screen.getByTestId("venture-case-item-"+PLAN));
+ await screen.findByTestId("venture-current-next-check");
+ // The actual signed-in auth-test case can navigate its account-wide tasks,
+ // but association and case detail changes belong to the ordinary owner profile.
+ expect(screen.queryByTestId("venture-order-links-open")).toBeNull();
+ expect(screen.queryByTestId("venture-workspace-edit")).toBeNull();
+ fireEvent.click(screen.getByTestId("venture-workspace-task-stock"));
+ expect(await screen.findByTestId("venture-operating-origin")).toHaveTextContent("Test primary business");
+ expect(await screen.findByTestId("test-stock-route")).toHaveTextContent("true");
+ f.advanceRevision();fireEvent.click(screen.getByTestId("venture-operating-return"));
+ await waitFor(()=>expect(screen.getByTestId("venture-case-selected")).toHaveTextContent("Version 4"));
+ expect(screen.getByTestId("venture-case-selected")).toHaveTextContent("Test primary business");
+ expect(screen.getByTestId("venture-case-selected")).not.toHaveTextContent("Test second business");
+ expect(screen.queryByTestId("venture-case-create-form")).toBeNull();
+ fireEvent.click(screen.getByTestId("venture-workspace-task-schemes"));
+ expect(await screen.findByTestId("official-source-case-label")).toHaveTextContent("Test primary business");
+ expect(screen.getByTestId("official-source-case-work-area")).toHaveTextContent("Test work");
+ expect(screen.queryByTestId("official-source-topic-directory")).toBeNull();
+ fireEvent.click(screen.getByTestId("official-source-case-confirm"));
+ expect(await screen.findByTestId("official-source-case-confirmed")).toBeVisible();
+ expect(screen.getByTestId("official-source-topic-directory")).toBeVisible();
+ // A made-up or ambiguous work label does not become an official area choice.
+ expect(screen.getByTestId("regional-public-area")).toHaveValue("");
+ expect(screen.queryByTestId("regional-public-link")).toBeNull();
+ fireEvent.click(screen.getByTestId("venture-operating-return"));
+ await waitFor(()=>expect(screen.getByTestId("venture-case-selected")).toHaveTextContent("Version 4"));
+ fireEvent.click(screen.getByTestId("venture-workspace-task-stock"));
+ await screen.findByTestId("venture-operating-origin");
+ fireEvent.click(screen.getByRole("button",{name:"Login B"}));
+ await waitFor(()=>expect(screen.queryByTestId("venture-operating-origin")).toBeNull());
+ expect(f.writes).not.toHaveBeenCalled();expect(f.link).not.toHaveBeenCalled();
+ expect(f.workspaceRead).not.toHaveBeenCalled();expect(f.caseEdit).not.toHaveBeenCalled();
+},60000);

@@ -425,4 +425,102 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
       })
       .toBe(401);
   });
+
+  test("saved business workspace preserves one identity across linked order, payments, material check, updated plan and return", async ({page, request})=>{
+    test.setTimeout(120_000);
+    if(!/^http:\/\/127\.0\.0\.1:\d+$/u.test(API_BASE))throw Error("Disposable loopback only");
+    const base=API_BASE, origin="http://127.0.0.1:4173", tag=String(Date.now()).slice(-7);
+    const phone="971"+tag, otherPhone="972"+tag, password="CaseScope!"+tag;
+    const a=await request.post(base+"/v1/auth/register",{data:{display_name:"Case Workspace A",phone,password,preferred_language:"en-IN"}});
+    expect(a.status()).toBe(201);
+    await page.setViewportSize({width:390,height:844});
+    await page.goto("/");
+    const q=(id:string)=>page.getByTestId(id);
+    await q("start-select-en").click();await q("audience-adult").click();await q("blueprint-owner-entry").click();
+    await q("auth-phone-input").fill(phone);await q("auth-password-input").fill(password);await q("auth-submit-btn").click();
+    await expect(q("cofounder-workspace")).toBeVisible();
+    await q("nav-business").click();await q("biz-venture-cases-toggle").click();
+    await q("venture-case-label-input").fill("Test lunch plan");
+    await q("venture-case-authored-input").fill("Test lunch boxes for nearby offices");
+    await q("venture-case-work-place-input").fill("Test home kitchen");
+    await q("venture-case-sell-place-input").fill("Test office pickup");
+    await q("venture-case-channel-input").fill("Test direct pickup");
+    await q("venture-case-create-btn").click();
+    await expect(q("venture-case-selected")).toContainText("Test lunch plan");
+    await expect(q("venture-case-create-form")).toHaveCount(0);
+    await expect(q("venture-current-next-check")).toBeVisible();
+    const csrf=(await page.context().cookies()).find(c=>c.name==="sahayak_csrf")?.value;
+    expect(csrf).toBeTruthy();
+    const headers={"X-Sahayak-Audience":"adult","X-CSRF-Token":csrf!,"Origin":origin};
+    const cases=await page.request.get(base+"/v1/venture-cases",{headers});
+    expect(cases.status()).toBe(200);
+    const rows=(await cases.json()).cases;
+    expect(rows).toHaveLength(1);
+    const id=rows[0].venture_id, path=base+"/v1/venture-cases/"+id;
+    expect(rows[0].case_revision).toBe(1);
+    // Synthetic existing recorded order created through the real local API.
+    // The association below is exercised in the actual browser UI.
+    const order=await page.request.post(base+"/v1/ops/orders",{headers,data:{
+      customer_label:"Test Customer Workspace",items:[{name:"Test lunch box",qty:2,unit:"pack"}],
+      total_amount_inr:"300.00",status:"confirmed",business_category:"retail_vending",unit_label:"pack",
+      operation_id:"op-workspace-"+tag,
+    }});
+    expect(order.status()).toBe(201);
+    const orderBody=await order.json(), orderId=orderBody.id;
+    await q("venture-operating-open").click();
+    await expect(q("venture-operating-origin")).toContainText("Test lunch plan");
+    await expect(q("venture-operating-scope")).toContainText("account-wide");
+    await q("venture-operating-return").click();
+    await expect(q("venture-case-selected")).toContainText("Test lunch plan");
+    await expect(q("venture-case-item-"+id)).toBeVisible();
+    await q("venture-order-links-open").click();
+    await q("venture-order-link-select").selectOption(orderId);
+    await q("venture-order-link-review-button").click();
+    await expect(q("venture-order-link-submit")).toBeDisabled();
+    const before=await page.request.get(path+"/order-workspace",{headers});
+    expect((await before.json()).linked_orders).toHaveLength(0);
+    await q("venture-order-link-confirm").check();await q("venture-order-link-submit").click();
+    await expect(q("venture-order-link-status")).toContainText("Order link recorded.");
+    await expect(q("venture-linked-order-"+orderId)).toBeVisible();
+    await q("venture-linked-order-"+orderId).click();
+    await expect(q("venture-operating-origin")).toContainText("Test lunch plan");
+    await expect(q("order-ledger-order-id")).toHaveValue(orderId);
+    await expect(q("order-ledger-projection")).toBeVisible();
+    await q("order-ledger-amount").fill("50");await q("order-ledger-review-btn").click();
+    await q("order-ledger-confirm-btn").click();
+    await expect(q("ledger-cash")).toContainText("₹50");
+    await q("venture-operating-return").click();
+    await expect(q("venture-case-selected")).toContainText("Test lunch plan");
+    await q("venture-workspace-edit").click();await q("venture-workspace-edit-field").selectOption("sell_place");
+    await q("venture-workspace-edit-value").fill("Test new office counter");await q("venture-workspace-edit-review").click();
+    await expect(q("venture-workspace-edit-submit")).toBeDisabled();
+    await q("venture-workspace-edit-confirm").check();await q("venture-workspace-edit-submit").click();
+    await expect(q("venture-case-selected")).toContainText("Test new office counter");
+    await expect(q("venture-case-selected")).toContainText("Version 2");
+    await q("venture-workspace-task-stock").click();
+    await expect(q("venture-operating-origin")).toContainText("Test lunch plan");
+    await expect(q("f04-stock-check")).toBeVisible();await q("venture-operating-return").click();
+    await expect(q("venture-case-selected")).toContainText("Test new office counter");
+    // A new visit reloads the same durable plan, not a second wizard.
+    await q("nav-cofounder").click();await q("nav-business").click();await q("biz-venture-cases-toggle").click();
+    await expect(q("venture-case-selected")).toContainText("Test new office counter");
+    await expect(q("venture-case-item-"+id)).toBeVisible();
+    await expect(q("venture-case-create-form")).toHaveCount(0);
+    await q("venture-order-links-open").click();await expect(q("venture-linked-order-"+orderId)).toBeVisible();
+    await q("venture-linked-order-"+orderId).click();await expect(q("ledger-cash")).toContainText("₹50");
+    const after=await page.request.get(path+"/order-workspace",{headers});
+    expect(after.status()).toBe(200);const stored=await after.json();
+    expect(stored.case_revision).toBe(2);expect(stored.linked_orders.map((o:{order_id:string})=>o.order_id)).toEqual([orderId]);
+    expect(stored.linked_orders[0].linked_case_revision).toBe(1);
+    const all=await page.request.get(base+"/v1/venture-cases",{headers});
+    expect((await all.json()).cases).toHaveLength(1);
+    const other=await playwrightRequest.newContext();
+    try{
+      const reg=await other.post(base+"/v1/auth/register",{data:{display_name:"Case Workspace B",phone:otherPhone,password,preferred_language:"en-IN"}});
+      expect(reg.status()).toBe(201);
+      const h={"X-Sahayak-Audience":"adult","X-CSRF-Token":(await reg.json()).csrf_token,"Origin":origin};
+      expect((await other.get(path+"/order-workspace",{headers:h})).status()).toBe(404);
+      expect((await other.post(path+"/order-links",{headers:h,data:{order_id:orderId,expected_case_revision:2,expected_order_version:orderBody.record_version,founder_confirmed:true}})).status()).toBe(404);
+    }finally{await other.dispose();}
+  });
 });
