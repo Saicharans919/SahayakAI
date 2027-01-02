@@ -216,14 +216,16 @@ async def run_private(runner, db, owned_settings, report):
                     inter=t["interaction"]; k=inter["kind"]
                     observed={"locale":locale,"revision":ref["revision"],"kind":k,"reply":safe_text(t["reply"]),
                               "actual_model":MODEL,"finish_reason":"STOP","input_tokens":tel["input_tokens"],
-                              "output_tokens":tel["output_tokens"],"latency_ms":tel["latency_ms"]}
+                              "output_tokens":tel["output_tokens"],"latency_ms":tel["latency_ms"],
+                              "unknowns":[safe_text(u) for u in t["unknowns"]]}
                     if k=="question":
                         observed["question"]=safe_text(inter["text"])
                     elif k=="options":
-                        observed["options"]=[{"title":safe_text(x["title"]),"reason":safe_text(x["reason"])} for x in inter["options"]]
+                        observed["options"]=[{"title":safe_text(x["title"]),"reason":safe_text(x["reason"]),"unknowns":[safe_text(u) for u in x["unknowns"]]} for x in inter["options"]]
                     elif k=="task":
                         observed["task"]={p:safe_text(inter["task"][p]) for p in ("title","reason")}
                         observed["task"]["status"]=inter["task"]["status"]
+                        observed["task"]["unknowns"]=[safe_text(u) for u in inter["task"]["unknowns"]]
                     else: raise Held("interaction")
                     print(json.dumps(observed,ensure_ascii=False,indent=2),flush=True)
                     print("Inspect response: simple next action, no fabricated demand or permissions, no debt, no spending.",flush=True)
@@ -271,6 +273,7 @@ async def run_private(runner, db, owned_settings, report):
                     for calc in d.get("checked_calculations",[]):
                         amount=calc.get("available_business_cash_paise")
                         if amount is not None: require(0<=amount<=200000,"cash_ceiling")
+                    report["confirmed_budget"]={"shared_cash_paise":500000,"protected_reserve_paise":300000,"business_upper_limit_paise":200000}
                 budget_readback(edit)
                 blocked=edit["latest_turn"]["interaction"]
                 require(blocked["kind"]=="task" and TOKEN.fullmatch(blocked["task"]["id"]),"review_task_id")
@@ -373,8 +376,9 @@ def main():
                 runner.install_environment(settings,live=True)
                 asyncio.run(run_private(runner,db,owned,report))
             finally:
+                created=db.container
                 db.clean()
-                report["cleanup_confirmed"]=db.container is None
+                report["cleanup_confirmed"]=bool(created and db.container is None and db.docker("ps","-a","--filter","id="+created,"--format","{{.ID}}")=="")
     except (Exception,KeyboardInterrupt) as exc:
         report["hold_code"]=str(exc) if isinstance(exc,Held) and re.fullmatch(r"[a-z_]+",str(exc)) else "local_or_provider_hold"
         raise Held(report["hold_code"]) from None
