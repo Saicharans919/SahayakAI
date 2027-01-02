@@ -1,0 +1,62 @@
+name: Opt-in exact connected-owner video assembly and decode
+on:
+  push:
+    branches: ["v3/jan2-connected-owner-media-22d9b9306efb12bab52ee2f1b63f7278d290d544"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      EXACT_SOURCE: 22d9b9306efb12bab52ee2f1b63f7278d290d544
+      EXACT_PRODUCT: e1a71fda27a55fdf35cd423a4e86a6423c31286e
+      EXACT_PROOF: f61f47a9c7c36e33243f906dd23961f51fce8265
+      EXACT_RECORDING_TREE: 69b668cc9862e2fc0a6a2be289dd14fcb6b7d17b
+      EXACT_RUN: "53276454821"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Restrict to exact media-only child
+        run: |
+          test "$GITHUB_REF_NAME" = "v3/jan2-connected-owner-media-$EXACT_SOURCE"
+          git merge-base --is-ancestor "$EXACT_SOURCE" "$GITHUB_SHA"
+          test "$(git diff --name-only "$EXACT_SOURCE" "$GITHUB_SHA" | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/connected-owner-media-assembly.yml frontend/e2e/assemble-connected-recording.py | LC_ALL=C sort)"
+      - name: Download official recording artifact from exact successful run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53276454821
+          name: connected-owner-mock-recordings
+          path: ${{ runner.temp }}/owner-recording-source
+      - name: Install or verify official Ubuntu media tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! command -v tesseract >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg tesseract-ocr
+          fi
+          command -v ffmpeg
+          command -v ffprobe
+          command -v tesseract
+      - name: Verify actual recording hashes, decode, encode and inspect sample pixels
+        run: |
+          python frontend/e2e/assemble-connected-recording.py "$RUNNER_TEMP/owner-recording-source" "$RUNNER_TEMP/owner-recording-final"
+      - name: Upload two individual clips, combined submission video and verification receipt
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: connected-owner-verified-mp4
+          path: |
+            ${{ runner.temp }}/owner-recording-final/01-founder.mp4
+            ${{ runner.temp }}/owner-recording-final/02-business-operations.mp4
+            ${{ runner.temp }}/owner-recording-final/SahayakAI-connected-mock-walkthrough.mp4
+            ${{ runner.temp }}/owner-recording-final/media-receipt.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Remove disposable local artefacts
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/owner-recording-source" "$RUNNER_TEMP/owner-recording-final"
