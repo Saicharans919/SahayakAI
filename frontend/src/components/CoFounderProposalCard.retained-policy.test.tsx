@@ -128,3 +128,23 @@ it("keeps a standalone no-spend buyer check, not its following purchase directiv
  const item=entry(p);item.extraProposals=[base];item.turn={...item.turn,assistant_reply:"Ask nearby buyers about tea before you spend. Check the market and buy a cart."};
  expect(retainedBusinessNarrative(item.turn,item.extraProposals)).toBe("Ask nearby buyers about tea before you spend.");
 });
+
+
+it("retains the complete Telugu cost-check sentence with natural asking inflection and no unsafe sibling",()=>{
+ const cost="పాలు, టీ పొడి, చక్కెర, ఇంధనం, కప్పుల ధరలు అడిగి రాయండి.";
+ const policy="టీ వ్యాపారం కోసం ప్రభుత్వ పథకం గురించి అడిగి రాయండి.";
+ const promise="టీ అమ్మితే ఖచ్చితంగా ₹500 లాభం వస్తుందో అడిగి రాయండి.";
+ const spend="టీ కోసం కప్పులు కొనండి, ధరలు అడిగి రాయండి.";
+ const p={...base,intent:"business_playbook_guide",playbook_guide:{business_key:"tea",business_title:"టీ అమ్మకం",fee_tiers:[],estimated_monthly_profit_inr:"0",customer_acquisition_steps:[],marketing_script:"",compliance_notes:[privateClaim],quick_actions:[]}} as CoFounderProposal;
+ const item=entry(p);item.turn={...item.turn,language_code:"te",assistant_reply:[cost,policy,promise,spend].join(" "),spoken_reply:policy};
+ expect(retainedBusinessNarrative(item.turn)).toBe(cost);
+ for(const unsafe of [policy,promise,spend])expect(retainedBusinessNarrative({...item.turn,assistant_reply:unsafe})).toBeNull();
+ const listen=vi.spyOn(audioController,"playServerTts").mockResolvedValue({spoke:false,text:"",provider:"fixture"});
+ render(workspace(item,"te"));
+ expect(screen.getByTestId("cofounder-assistant-reply")).toHaveTextContent(cost);
+ const warning=screen.getByTestId("cofounder-policy-warning").textContent!;
+ for(const unsafe of [policy,promise,spend])expect(document.body).not.toHaveTextContent(unsafe);
+ fireEvent.click(screen.getByRole("button",{name:getTranslations("te").repeatAudio}));
+ expect(listen).toHaveBeenCalledWith(cost+" "+warning,expect.any(Object));
+ expect(coFounderHistory([item])).toEqual([{role:"user",text:"Paper example"},{role:"assistant",text:cost,intent:"business_playbook_guide",stage:"S1_IDEA_SETUP"}]);
+});
