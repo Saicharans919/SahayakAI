@@ -382,6 +382,7 @@ async def stream_frames(
     llm_model: str,
     founder_id: UUID | None,
     hydrate: Callable[..., Awaitable[tuple[CoFounderContextInput, Decimal]]],
+    local_only: bool = False,
 ) -> AsyncIterator[str]:
     """Async generator is the owner of ongoing work; transport cancellation propagates."""
     lang = normalize_short_lang(lang, default="te")
@@ -412,9 +413,15 @@ async def stream_frames(
         return max(0.001, deadline - asyncio.get_running_loop().time())
 
     try:
-        ctx, spent = await asyncio.wait_for(
-            hydrate(founder_id, payload.founder_context, lang), remaining()
-        )
+        if local_only:
+            # The audience gate permits only local deterministic guidance: do
+            # not hydrate account records or admit a caller as a founder here.
+            founder_id = None
+            ctx, spent = payload.founder_context or CoFounderContextInput(), Decimal(0)
+        else:
+            ctx, spent = await asyncio.wait_for(
+                hydrate(founder_id, payload.founder_context, lang), remaining()
+            )
         if _private(ctx.model_dump(mode="python", exclude_unset=True)):
             yield frame("final_turn", {"turn": _guard(turn_id, lang, "clarify")})
             return
@@ -438,7 +445,7 @@ async def stream_frames(
                     history=payload.history[-6:],
                     active_business=payload.active_business,
                     _tool_intent=_TOOL_INTENT.get(tool),
-                    _local_only=i > 0 or payload.hide_amounts,
+                    _local_only=local_only or i > 0 or payload.hide_amounts,
                     _verified_profit=economics,
                 ),
                 remaining(),

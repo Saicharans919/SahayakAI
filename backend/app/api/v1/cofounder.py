@@ -243,7 +243,8 @@ async def handle_cofounder_turn(
 ) -> CoFounderTurnResponse:
     t0 = time.perf_counter()
     audience_mode = resolve_audience_mode(request)
-    if audience_mode == "adult" and get_settings().emergency_stop_egress:
+    if audience_mode == "adult":
+        # Explicit denial/revocation is an egress hold even when no emergency stop is active.
         require_egress_allowed(request, purpose="cofounder_turn")
     local_only = audience_mode != "adult"
     lang_short = resolve_request_language(payload.language_code, accept_language, default="te")
@@ -387,20 +388,30 @@ async def handle_cofounder_stream(
     x_vlm_model: Annotated[str | None, Header(alias="X-VLM-Model")] = None,
     reviewed_gateway: Annotated[ModelGateway | None, Depends(get_reviewed_intent_gateway)] = None,
 ) -> StreamingResponse:
+    # Use the same audience and purpose authority as the ordinary text turn.
+    # Never let the SSE transport become an alternate external model route.
+    local_only = resolve_audience_mode(request) != "adult"
     if isinstance(payload, (CoFounderReviewedIntentRequest, ReviewedCritiqueRequestV2)):
         if founder_id is None:
             raise HTTPException(status_code=401, detail="Authentication required.")
         if not get_settings().cofounder_reviewed_intent_stream_enabled:
             raise HTTPException(status_code=404, detail="This check is unavailable.")
-        if isinstance(payload, ReviewedCritiqueRequestV2) and get_settings().cofounder_reviewed_intent_gateway_enabled:
-            events = reviewed_intent_frames(payload,use_gateway=True,gateway=reviewed_gateway)
+        if (not local_only and isinstance(payload, ReviewedCritiqueRequestV2)
+                and get_settings().cofounder_reviewed_intent_gateway_enabled):
+            require_egress_allowed(request, purpose="cofounder_turn")
+            events = reviewed_intent_frames(payload, use_gateway=True, gateway=reviewed_gateway)
         else:
+            # Reviewed facts may be evaluated locally, never by an external
+            # gateway for a child or unknown audience.
             events = reviewed_intent_frames(payload)
     else:
+        if not local_only:
+            require_egress_allowed(request, purpose="cofounder_turn")
         models = resolve_model_selection(x_asr_model, x_llm_model, x_tts_model, x_vlm_model)
         lang = resolve_request_language(payload.language_code, accept_language, default="te")
-        events = stream_frames(payload, lang=lang, llm_model=models.llm_model, founder_id=founder_id,
-                               hydrate=_hydrate_context_for_founder)
+        events = stream_frames(payload, lang=lang, llm_model=models.llm_model,
+                               founder_id=None if local_only else founder_id,
+                               hydrate=_hydrate_context_for_founder, local_only=local_only)
     spec_version = tuple(map(int, request.scope.get("asgi", {}).get("spec_version", "2.0").split(".")))
     # Modern ASGI relies on a failed send to reveal disconnects. An idle/slow
     # upstream might not send for some time, so watch the receive side too.

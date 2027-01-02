@@ -99,7 +99,7 @@ def app_for(monkeypatch,*,fake=None,enabled=True,stream=True,legacy=False):
 
 
 async def send(app,payload,*,auth=True,legacy=False):
-    headers={"Accept":"text/event-stream"}
+    headers={"Accept":"text/event-stream","X-Sahayak-Audience":"adult"}
     if not legacy:
         headers.update({"X-LLM-Model":"PrivateSyntheticModelHeader",
                         "Accept-Language":"te-IN","X-ASR-Model":"PrivateSyntheticAsrHeader"})
