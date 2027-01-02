@@ -46,7 +46,7 @@ export function WrittenFinanceTerms({locale,visit,current}:{locale:Locale;visit:
  useLayoutEffect(()=>{live.current=empty;return()=>{live.current=null;};},[empty]);
  const move=(next:View)=>{if(current()&&live.current===v){live.current=next;set({visit,v:next});}};
  const btn="min-h-[48px] rounded-xl border px-3 font-semibold";
-  const field=btn+" bg-surfaceRaised text-ink";
+ const fieldClass=btn+" bg-surfaceRaised text-ink";
  if(!v.open)return <button type="button" data-testid="finance-quote-open" className={btn} onClick={()=>move({open:true,d:blankQuote()})}>{w.open}</button>;
  const change=<K extends keyof QuoteDraft>(k:K,val:QuoteDraft[K])=>{
    const next={...d,fixed:false,[k]:val};
@@ -57,11 +57,11 @@ export function WrittenFinanceTerms({locale,visit,current}:{locale:Locale;visit:
  };
  const field=(k:"net"|"payDay"|"instalment"|"count"|"first"|"last"|"feeAmount"|"feeDay"|"finalAmount"|"finalDay",date=false)=>
    <label key={k} className="block">{w[k]} <input type={date?"date":"text"} inputMode={date?undefined:k==="count"?"numeric":"decimal"} value={d[k]}
-     className={field} maxLength={32} data-testid={"finance-quote-"+k} onChange={e=>change(k,e.currentTarget.value)} /></label>;
+     className={fieldClass} maxLength={32} data-testid={"finance-quote-"+k} onChange={e=>change(k,e.currentTarget.value)} /></label>;
  const check=(k:"fixed"|"distinct")=><label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" className="h-[48px] w-[48px] min-h-[48px] min-w-[48px] shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" data-testid={"finance-quote-"+k} checked={d[k]} onChange={e=>change(k,e.currentTarget.checked)}/> {w[k]}</label>;
  const opt=(k:"fee"|"final")=>{
    const choices=k==="fee"?["unknown","none","deducted","included","separate"] as const:["unknown","none","included","separate"] as const;
-   return <label className="block">{w[k]} <select data-testid={"finance-quote-"+k} className={field} value={d[k]} onChange={e=>{
+   return <label className="block">{w[k]} <select data-testid={"finance-quote-"+k} className={fieldClass} value={d[k]} onChange={e=>{
      const val=e.currentTarget.value;
      if(k==="fee")change(k,val==="deducted"||val==="none"||val==="included"||val==="separate"?val:"unknown");
      else change(k,val==="none"||val==="included"||val==="separate"?val:"unknown");
