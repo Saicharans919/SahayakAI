@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
+from starlette.requests import Request
 
 from app.api.v1 import cofounder as api
 from app.schemas.domain import (
@@ -97,7 +98,8 @@ async def test_stale_confirmed_setup_rejected_before_any_write(monkeypatch):
         }
     )
     with pytest.raises(HTTPException) as e:
-        await api.apply_cofounder_proposal(payload, OWNER, "en")
+        await api.apply_cofounder_proposal(payload, OWNER, "en",
+            request=Request({"type": "http", "headers": [(b"x-sahayak-audience", b"adult")]}))
     assert e.value.status_code == 409
 
 

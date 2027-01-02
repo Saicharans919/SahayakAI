@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import Insert
 from sqlalchemy.sql import Select
+from starlette.requests import Request
 
 from app.api.v1 import cofounder as api
 from app.core.exceptions import SahayakError
@@ -20,6 +21,10 @@ from app.services.compiler.binding import BoundPreviewPayload, compute_preview_h
 
 OWNER = UUID(int=912)
 OTHER = UUID(int=913)
+
+
+def adult_request():
+    return Request({"type": "http", "headers": [(b"x-sahayak-audience", b"adult")]})
 
 
 class Result:
@@ -169,8 +174,8 @@ def money(owner=OWNER, action="sale", amount="120", op="fixture-sale-01", expiry
 @pytest.mark.parametrize("action", ["sale", "expense", "advance", "owner_draw", "udhaar_sale"])
 async def test_mapped_transaction_and_canonical_receipt_include_only_approved_scope(ledger, action):
     body = money(action=action, amount="125.75")
-    saved = await api.apply_cofounder_proposal(body, OWNER)
-    repeated = await api.apply_cofounder_proposal(body, OWNER)
+    saved = await api.apply_cofounder_proposal(body, OWNER, request=adult_request())
+    repeated = await api.apply_cofounder_proposal(body, OWNER, request=adult_request())
     assert saved.transaction_id == repeated.transaction_id
     assert saved.persisted_remotely and repeated.persisted_remotely
     assert saved.money_receipt == repeated.money_receipt
@@ -193,7 +198,7 @@ async def test_mapped_transaction_and_canonical_receipt_include_only_approved_sc
 
 async def test_stale_retry_can_read_only_exact_already_approved_revision(ledger, monkeypatch):
     body = money()
-    committed = await api.apply_cofounder_proposal(body, OWNER)
+    committed = await api.apply_cofounder_proposal(body, OWNER, request=adult_request())
     real = api.verify_preview_binding
     future = body.money_entry.expires_at + timedelta(minutes=1)
 
@@ -202,13 +207,13 @@ async def test_stale_retry_can_read_only_exact_already_approved_revision(ledger,
 
     monkeypatch.setattr(api, "verify_preview_binding", verification)
     assert (
-        await api.apply_cofounder_proposal(body, OWNER)
+        await api.apply_cofounder_proposal(body, OWNER, request=adult_request())
     ).transaction_id == committed.transaction_id
     with pytest.raises(SahayakError) as rejected:
-        await api.apply_cofounder_proposal(money(op="fixture-sale-02"), OWNER)
+        await api.apply_cofounder_proposal(money(op="fixture-sale-02"), OWNER, request=adult_request())
     assert rejected.value.status_code == 409
     with pytest.raises(SahayakError) as conflict:
-        await api.apply_cofounder_proposal(money(amount="200"), OWNER)
+        await api.apply_cofounder_proposal(money(amount="200"), OWNER, request=adult_request())
     assert conflict.value.code == "OPERATION_CONFLICT"
     assert len(ledger.audit) == len(ledger.transactions) == 1
 
@@ -225,11 +230,11 @@ async def test_owner_scoped_operation_conflict_and_racing_existing_receipt(ledge
         is_udhaar=False,
     )
     prior = ledger.race.id
-    assert (await api.apply_cofounder_proposal(money(), OWNER)).transaction_id == prior
+    assert (await api.apply_cofounder_proposal(money(), OWNER, request=adult_request())).transaction_id == prior
     with pytest.raises(SahayakError) as conflict:
-        await api.apply_cofounder_proposal(money(action="expense"), OWNER)
+        await api.apply_cofounder_proposal(money(action="expense"), OWNER, request=adult_request())
     assert conflict.value.status_code == 409
-    second = await api.apply_cofounder_proposal(money(owner=OTHER), OTHER)
+    second = await api.apply_cofounder_proposal(money(owner=OTHER), OTHER, request=adult_request())
     assert (
         second.transaction_id != prior and len(ledger.transactions) == 2 and len(ledger.audit) == 1
     )
@@ -266,24 +271,24 @@ async def test_actual_profit_requires_explicit_review_before_transaction(ledger,
 
     monkeypatch.setattr(api, "founder_rls_transaction", unexpected_transaction)
     with pytest.raises(SahayakError) as rejected:
-        await api.apply_cofounder_proposal(profit(omit=omit), OWNER)
+        await api.apply_cofounder_proposal(profit(omit=omit), OWNER, request=adult_request())
     assert rejected.value.status_code == 422
     assert rejected.value.code == "PROFIT_REVIEW_REQUIRED"
     assert not ledger.scenarios and not ledger.audit
 
 
 async def test_profit_operation_replays_exact_semantics_and_preserves_distinct_approvals(ledger):
-    first = await api.apply_cofounder_proposal(profit(), OWNER)
-    exact = await api.apply_cofounder_proposal(profit(price="50"), OWNER)
+    first = await api.apply_cofounder_proposal(profit(), OWNER, request=adult_request())
+    exact = await api.apply_cofounder_proposal(profit(price="50"), OWNER, request=adult_request())
     assert (
         exact.scenario_id == first.scenario_id
         and exact.actual_profit_inr == first.actual_profit_inr
     )
     with pytest.raises(SahayakError) as conflict:
-        await api.apply_cofounder_proposal(profit(price="52"), OWNER)
+        await api.apply_cofounder_proposal(profit(price="52"), OWNER, request=adult_request())
     assert conflict.value.status_code == 409
-    second = await api.apply_cofounder_proposal(profit(op="proposal-1-approval-2"), OWNER)
-    other = await api.apply_cofounder_proposal(profit(), OTHER)
+    second = await api.apply_cofounder_proposal(profit(op="proposal-1-approval-2"), OWNER, request=adult_request())
+    other = await api.apply_cofounder_proposal(profit(), OTHER, request=adult_request())
     assert len({first.scenario_id, second.scenario_id, other.scenario_id}) == 3
     assert len(ledger.scenarios) == 3 and len(ledger.audit) == 3
 
@@ -327,3 +332,43 @@ async def test_422_payload_sentinel_not_reflected_or_in_location(api_client):
     assert r.status_code == 422
     assert sentinel not in r.text and "input" not in r.text and "ctx" not in r.text
     assert r.json()["detail"] and all(error["loc"] == ["body"] for error in r.json()["detail"])
+
+@pytest.mark.asyncio
+async def test_registered_legacy_apply_holds_all_actual_writes_before_transactions(api_client, monkeypatch, ledger):
+    async def owner():
+        return OWNER
+
+    app = api_client._transport.app
+    app.dependency_overrides[api.get_optional_founder_id] = owner
+    old_setup = CoFounderApplyRequest(
+        apply_type="business_setup", language_code="en",
+        business_setup={"offering_name": "Test business", "total_savings_inr": "5000",
+                        "household_reserve_inr": "3000"},
+    )
+    cases = (old_setup, profit(), money())
+    @asynccontextmanager
+    async def fail_transaction(_):
+        pytest.fail("Actual write opened a transaction without adult/stop authority")
+        yield  # pragma: no cover
+
+    try:
+        with monkeypatch.context() as mp:
+            mp.setattr(api, "founder_rls_transaction", fail_transaction)
+            mp.setattr(api.get_settings(), "emergency_stop_writes", False)
+            for payload in cases:
+                for audience in ("child", "unknown", ""):
+                    res = await api_client.post("/v1/cofounder/apply",
+                        headers={"X-Sahayak-Audience": audience}, json=payload.model_dump(mode="json"))
+                    assert res.status_code == 403
+                mp.setattr(api.get_settings(), "emergency_stop_writes", True)
+                res = await api_client.post("/v1/cofounder/apply",
+                    headers={"X-Sahayak-Audience": "adult"}, json=payload.model_dump(mode="json"))
+                assert res.status_code == 503
+                mp.setattr(api.get_settings(), "emergency_stop_writes", False)
+            assert not ledger.transactions and not ledger.scenarios and not ledger.audit
+        res = await api_client.post("/v1/cofounder/apply", headers={"X-Sahayak-Audience": "adult"},
+            json=money().model_dump(mode="json"))
+        assert res.status_code == 200 and res.json()["persisted_remotely"] is True
+        assert len(ledger.transactions) == 1
+    finally:
+        app.dependency_overrides.pop(api.get_optional_founder_id, None)

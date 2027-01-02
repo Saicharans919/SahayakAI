@@ -805,6 +805,14 @@ async def apply_cofounder_proposal(
     if _contains_private_field(payload.model_dump(mode="python")):
         raise HTTPException(status_code=422, detail="Do not include personal government ID numbers.")
     can_persist = founder_id is not None and not payload.practice_mode
+    if can_persist:
+        if request is None or request.headers.get("X-Sahayak-Audience", "").strip().lower() != "adult":
+            raise SahayakError(code="AUDIENCE_RESTRICTED", status_code=403,
+                message_en="Choose adult mode before saving actual business records.",
+                message_te="నిజమైన వ్యాపార వివరాలు సేవ్ చేయడానికి పెద్దల మోడ్ ఎంచుకోండి.",
+                message_hi="असली कारोबार रिकॉर्ड सेव करने से पहले वयस्क मोड चुनें।")
+        require_adult_audience(request)
+        require_writes_allowed(request, founder_id)
 
     if payload.apply_type == "business_setup":
         setup = payload.business_setup
@@ -825,18 +833,11 @@ async def apply_cofounder_proposal(
         venture_id = None
         digest = None
         if setup.venture_operation_id is not None and can_persist and founder_id is not None:
-            if request is None or request.headers.get("X-Sahayak-Audience", "").strip().lower() != "adult":
-                raise SahayakError(code="AUDIENCE_RESTRICTED", status_code=403,
-                    message_en="Choose adult mode before saving an actual business.",
-                    message_te="వ్యాపారం సేవ్ చేయడానికి పెద్దల మోడ్ ఎంచుకోండి.",
-                    message_hi="कारोबार सेव करने से पहले वयस्क मोड चुनें।")
-            require_adult_audience(request)
             if os.getenv("RENDER_AUTH_TEST_MODE") or get_settings().staging_demo_enabled:
                 raise SahayakError(code="VENTURE_SETUP_UNAVAILABLE", status_code=403,
                     message_en="A real business cannot be saved in this test or demo.",
                     message_te="ఈ పరీక్షలో నిజమైన వ్యాపారం సేవ్ చేయలేరు.",
                     message_hi="इस परीक्षण में असली कारोबार सेव नहीं हो सकता।")
-            require_writes_allowed(request, founder_id)
             if reserve > savings:
                 raise SahayakError(code="CAPITAL_REVIEW_REQUIRED", status_code=422,
                     message_en="Household reserve cannot exceed your total reported savings. Review the amounts.",
