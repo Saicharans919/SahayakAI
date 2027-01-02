@@ -15,12 +15,23 @@ function quantity(s:unknown,unit:string,zero:boolean):string|null{
  if(typeof n!=="string"||!dec.test(n))return null;const k=million(n);
  return (zero?k>=0n:k>0n)&&(measured.has(unit)||k%1000000n===0n)?n:null;
 }
-export function literalQty(s:string){return s.replace(/[०-९]/gu,c=>String(c.charCodeAt(0)-0x966)).replace(/[౦-౯]/gu,c=>String(c.charCodeAt(0)-0xc66));}
-export function materialOrders(orders:readonly OrderResponse[],day:string):OutputSource[]{
- if(!recordedCivilDay(day))return [];const ids=new Map<string,number>();for(const o of orders)if(o&&typeof o.id==="string")ids.set(o.id,(ids.get(o.id)??0)+1);
- return orders.flatMap((o,ord)=>{if(!o||!uuid.test(o.id)||ids.get(o.id)!==1||!ver(o.record_version)||o.status!=="confirmed"||o.scheduled_for!==day||!Array.isArray(o.items))return [];
+// Admit a single digit script before normalizing. A mixed token is not a reviewed quantity.
+export function literalQty(s:string):string|null{
+ const scripts=[/[0-9]/u,/[०-९]/u,/[౦-౯]/u].filter(pattern=>pattern.test(s));
+ if(scripts.length>1)return null;
+ return s.replace(/[०-९]/gu,c=>String(c.charCodeAt(0)-0x966)).replace(/[౦-౯]/gu,c=>String(c.charCodeAt(0)-0xc66));
+}
+function availableMaterialOrders(orders:readonly OrderResponse[]):OutputSource[]{
+ const ids=new Map<string,number>();for(const o of orders)if(o&&typeof o.id==="string")ids.set(o.id,(ids.get(o.id)??0)+1);
+ return orders.flatMap((o,ord)=>{const day=recordedCivilDay(o?.scheduled_for);if(!o||!uuid.test(o.id)||ids.get(o.id)!==1||!ver(o.record_version)||o.status!=="confirmed"||!day||!Array.isArray(o.items))return [];
  return o.items.flatMap((line,index)=>{if(!line||typeof line!=="object"||Array.isArray(line)||index>499)return [];const v=line as Record<string,unknown>;
  if(!clear(v.name,160)||!clear(v.unit,30))return [];const q=quantity(v.qty,v.unit,false);return q===null?[]:[{id:o.id,version:o.record_version,index,day,item:v.name,unit:v.unit,quantity:q,ordinal:ord+1}];});});
+}
+export function materialOrders(orders:readonly OrderResponse[],day:string):OutputSource[]{
+ return recordedCivilDay(day)?availableMaterialOrders(orders).filter(line=>line.day===day):[];
+}
+export function materialOrderDays(orders:readonly OrderResponse[]):string[]{
+ return [...new Set(availableMaterialOrders(orders).map(line=>line.day))].sort();
 }
 export function usableMaterial(s:MaterialSource){return uuid.test(s.id)&&ver(s.version)&&clear(s.name,120)&&clear(s.unit,30);}
 export function materialRequest(line:OutputSource,stock:MaterialSource,out:string,material:string,ok:boolean):MaterialRequest|null{

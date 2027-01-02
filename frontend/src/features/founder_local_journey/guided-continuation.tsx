@@ -5,9 +5,9 @@ import type {CanvasLocale} from "../founder_canvas/model";
 // question is deliberately provisional; browsing it never completes a step.
 const copy = {
  en: {
-  title:"Plan what to check next", intro:"A guided checklist, not an AI plan or proof that you can start. Start by asking one possible customer, without buying anything.",
+  title:"Plan what to check next", intro:"Pick one of the 12 questions below to prepare for starting a business. This list is not an AI plan or approval to start. First ask a possible customer without buying anything.",
   details:"See 12 setup questions (optional)", choose:"Choose one question to work on", caution:"These questions do not confirm demand, permissions, costs or eligibility. Do not spend or borrow on this basis.",
-  later:"Practise running a business", boundary:"Start a fresh fictional order practice: check costs, delivery and payment. This clears the current draft and does not carry its details, create records or move money.",
+  later:"Practise handling one fictional order", boundary:"This clears the plan you just made and starts a new, made-up order. You'll check costs, delivery and whether the customer paid. No details carry over, no records are created and no money is moved.",
   confirm:"Clear this draft and start practice", cancel:"Keep this draft",
   phases:[
    ["Who might buy?","Name one type of person who could need your offer. Ask them about their need without spending."],
@@ -25,9 +25,9 @@ const copy = {
   ]
  },
  te: {
-  title:"తర్వాత ఏం తెలుసుకోవాలి?", intro:"ఇది ప్రశ్నల జాబితా మాత్రమే. AI ప్లాన్ కాదు, వ్యాపారం మొదలుపెట్టొచ్చని నిర్ధారణ కాదు. ముందుగా ఏమీ కొనకుండా ఒక కొనుగోలుదారుని అడగండి.",
+  title:"తర్వాత ఏం తెలుసుకోవాలి?", intro:"వ్యాపారం మొదలుపెట్టే ముందు తెలుసుకోవాల్సిన 12 విషయాల్లో ఒకటి ఎంచుకోండి. ఇది AI తయారు చేసిన ప్లాన్ కాదు, వ్యాపారం మొదలుపెట్టడానికి అనుమతి కూడా కాదు. ముందు ఏమీ కొనకుండా కొనేవాళ్లలో ఒకరిని అడగండి.",
   details:"వ్యాపారం మొదలుపెట్టే ముందు 12 ప్రశ్నలు చూడండి (మీ ఇష్టం)", choose:"ఒక ప్రశ్న ఎంచుకోండి", caution:"డిమాండ్, అనుమతులు, ఖర్చు, అర్హత ఇంకా నిర్ధారణ కాలేదు. ఈ ప్రశ్నల ఆధారంగా ఖర్చు పెట్టకండి, అప్పు తీసుకోకండి.",
-  later:"వ్యాపారం నడపడం సాధన చేయండి", boundary:"కొత్త కల్పిత ఆర్డర్‌తో ఖర్చు, సరుకు ఇవ్వడం, డబ్బు రావడం సాధన చేయండి. ఈ ప్లాన్‌లోని వివరాలు పోతాయి; కొత్త రికార్డు, నిజమైన చెల్లింపు ఉండదు.",
+  later:"ఒక ఆర్డర్‌ని ఊహించి చూసుకుందాం", boundary:"ఇప్పటి ప్లాన్ పోతుంది. కొత్త ఆర్డర్‌ని ఊహించి ఖర్చు, సరుకు ఇవ్వడం, డబ్బు వచ్చిందా లేదా చూసుకుందాం. పాత వివరాలు రావు, ఖాతాలో రికార్డులు చేరవు, నిజంగా డబ్బు చేతులు మారదు.",
   confirm:"ఈ ప్లాన్ తీసేసి సాధన మొదలుపెట్టండి", cancel:"ఈ ప్లాన్ ఉంచండి",
   phases:[
    ["ఎవరు కొనొచ్చు?","మీ పని ఎవరికి అవసరం అవుతుందో ఒక రకమైన కొనుగోలుదారుని ఎంచుకోండి. ఖర్చు చేయకుండా వారి అవసరం గురించి అడగండి."],
@@ -45,9 +45,9 @@ const copy = {
   ]
  },
  hi: {
-  title:"आगे क्या पता करें?", intro:"यह सवालों की सूची है, AI का प्लान नहीं और कारोबार शुरू करने की मंज़ूरी नहीं। पहले बिना कुछ खरीदे एक संभावित ग्राहक से पूछें।",
+  title:"आगे क्या पता करें?", intro:"कारोबार शुरू करने से पहले नीचे दिए 12 सवालों में से एक चुनें। यह AI का प्लान नहीं है, न कारोबार शुरू करने की मंज़ूरी। पहले बिना कुछ खरीदे किसी ऐसे व्यक्ति से पूछें जो आपका ग्राहक बन सकता है।",
   details:"कारोबार शुरू करने से पहले 12 सवाल देखें (चाहें तो)", choose:"एक सवाल चुनें", caution:"माँग, अनुमति, खर्च या पात्रता की पुष्टि नहीं हुई है। इस सूची के आधार पर खर्च न करें या कर्ज़ न लें।",
-  later:"कारोबार चलाने का अभ्यास", boundary:"नए काल्पनिक ऑर्डर में खर्च, सामान देने और भुगतान का अभ्यास करें। यह पुराना ड्राफ्ट साफ़ करेगा; कोई रिकॉर्ड नहीं बनेगा और असली पैसे नहीं जाएँगे।",
+  later:"एक काल्पनिक ऑर्डर कैसे सँभालें", boundary:"अभी बनाया प्लान हट जाएगा। एक नए काल्पनिक ऑर्डर में खर्च, सामान देना और पैसे मिले या नहीं, देखें। पुराने जवाब आगे नहीं जाएँगे, कोई रिकॉर्ड नहीं बनेगा और असली पैसे नहीं जाएँगे।",
   confirm:"यह ड्राफ्ट साफ़ करके अभ्यास शुरू करें", cancel:"यह ड्राफ्ट रखें",
   phases:[
    ["कौन खरीदेगा?","एक तरह का ग्राहक सोचें जिसे आपका काम चाहिए हो सकता है। बिना खर्च किए उसकी ज़रूरत पूछें।"],

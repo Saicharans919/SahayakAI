@@ -103,11 +103,20 @@ const establishmentCopy = {
     foodSource: "स्रोत: FSSAI, FoSCoS वेबसाइट। वेबसाइट देखी गई: 2026-12-31.", foodLink: "खाने के कारोबार की आधिकारिक जानकारी खोलें" },
 } as const;
 
-export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {language: Language; visit: object; currentVisit: () => boolean; purpose?: "establishment"}) {
+const schemeDirectoryCopy = {
+  en: {title: "Find local government websites", question: "Choose exactly where you do this business work, not where you live, sell or deliver. You can choose another or unknown area. Food information is a separate choice."},
+  te: {title: "స్థానిక ప్రభుత్వ వెబ్‌సైట్లు చూడండి", question: "మీరు ఈ వ్యాపారం చేసే ప్రాంతాన్ని ఎంచుకోండి. మీరు ఉండే చోటు, అమ్మే చోటు లేదా సరుకు ఇచ్చే చోటు కాదు. తెలియకపోయినా, వేరే ప్రాంతమైనా ఎంచుకోవచ్చు. ఆహార వ్యాపార వివరాలు వేరుగా చూడవచ్చు."},
+  hi: {title: "स्थानीय सरकारी वेबसाइटें देखें", question: "जहाँ आप यह कारोबार करते हैं, वही इलाका चुनें, जहाँ रहते हैं, बेचते हैं या सामान पहुँचाते हैं वह नहीं। दूसरा इलाका या पता नहीं भी चुन सकते हैं। खाने के कारोबार की जानकारी अलग से चुनें।"},
+} as const;
+
+export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {language: Language; visit: object; currentVisit: () => boolean; purpose?: "establishment" | "schemes"}) {
   const c = copy[language];
-  const establishment = purpose === "establishment";
+  const schemeDirectory = purpose === "schemes";
+  const establishment = purpose === "establishment" || schemeDirectory;
   const localCopy = establishmentCopy[language];
-  const options = establishment ? establishmentAreas : entries;
+  // The Schemes directory also preserves the prior district-only Kurnool
+  // information route; it must never be mistaken for its municipal scope.
+  const options = schemeDirectory ? [...establishmentAreas, entries[5]] as const : establishment ? establishmentAreas : entries;
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
   const [chosen, setChosen] = useState<{id: string}>({id: ""});
   const [confirmed, setConfirmed] = useState<{id: string} | null>(null);
@@ -135,10 +144,12 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
   }, [language, visit, purpose]);
   const active = () => live.current && currentVisit() && (!establishment || detailsRef.current?.open === true);
   const canShow = selection && confirmed === chosen && currentChoice.current === chosen && active();
-  return <details ref={detailsRef} data-testid="regional-public-links" className="rounded-xl border border-borderSubtle p-3 space-y-2"
+  const markapur = selection?.id === markapurEstablishment.id;
+  const kurnoolDistrict = schemeDirectory && selection?.id === "knl";
+  return <details ref={detailsRef} open={schemeDirectory || undefined} data-testid="regional-public-links" className="rounded-xl border border-borderSubtle p-3 space-y-2"
     onToggle={event => { if (!event.currentTarget.open) clear(); }}>
-    <summary className="min-h-[48px] font-bold cursor-pointer flex items-center">{establishment ? localCopy.title : c.title}</summary>
-    <p>{establishment ? localCopy.question : c.question}</p>
+    <summary className="min-h-[48px] font-bold cursor-pointer flex items-center">{schemeDirectory ? schemeDirectoryCopy[language].title : establishment ? localCopy.title : c.title}</summary>
+    <p>{schemeDirectory ? schemeDirectoryCopy[language].question : establishment ? localCopy.question : c.question}</p>
     <label className="block space-y-1">{c.choose}
       <select data-testid="regional-public-area" className="w-full min-h-[48px] rounded-xl border border-borderStrong px-3 py-2"
         value={chosen.id} onChange={event => {
@@ -157,16 +168,16 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
     </label>
     {selection && !canShow && <button type="button" className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-bold" data-testid="regional-public-confirm"
       onClick={() => { if (active() && currentChoice.current === chosen) {currentConfirmation.current = chosen; setConfirmed(chosen);} }}>{c.confirm}</button>}
-    {canShow && establishment && selection.id !== markapurEstablishment.id && <ScopedInquiry key={selection.id} area={selection} language={language}
+    {canShow && establishment && !markapur && !kurnoolDistrict && <ScopedInquiry key={selection.id} area={selection} language={language}
       current={() => active() && currentChoice.current === confirmed && currentConfirmation.current === confirmed}/>}
-    {canShow && (!establishment || selection.id === markapurEstablishment.id) && <>{establishment && <div className="space-y-1">
+    {canShow && (!establishment || markapur || kurnoolDistrict) && <>{establishment && markapur && <div className="space-y-1">
       <p className="font-semibold">{localCopy.ask}</p>
       <p data-testid="regional-establishment-source" className="text-sm">{localCopy.source}</p>
     </div>}<p role="note">{c.note}</p>
       <a data-testid="regional-public-link" href={selection.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
         className="min-h-[48px] inline-flex items-center font-bold underline"
         onClick={event => { if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed) event.preventDefault(); }}>{c.link}</a>
-      {establishment && <div className="space-y-1 border-t border-borderSubtle pt-2">
+      {establishment && markapur && <div className="space-y-1 border-t border-borderSubtle pt-2">
         <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="regional-mepma-choice" checked={support !== null}
           onChange={event => {
             if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed || supportCurrent.current !== support) return;

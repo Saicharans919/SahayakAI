@@ -14,6 +14,16 @@ export const materialReviewCopy={
     "ఆర్డర్‌లో పని చేసే తేదీ",
     "ऑर्डर में काम की तारीख़"
   ],
+  "availableDay": [
+    "Choose a date from saved confirmed orders",
+    "నమోదైన ఖరారు ఆర్డర్ల తేదీ ఎంచుకోండి",
+    "दर्ज पक्के ऑर्डर की तारीख़ चुनें"
+  ],
+  "noDates": [
+    "No confirmed order with a date, item, quantity and unit is available to check. Open orders and payments to review your orders.",
+    "తేదీ, వస్తువు, పరిమాణం, కొలత ఉన్న ఖరారు ఆర్డరు లేదు. మీ ఆర్డర్లు చూడటానికి ఆర్డర్లు, చెల్లింపులు తెరవండి.",
+    "तारीख़, सामान, मात्रा और माप वाला पक्का ऑर्डर नहीं मिला। अपने ऑर्डर देखने के लिए ऑर्डर और भुगतान खोलें।"
+  ],
   "line": [
     "Confirmed order line",
     "ఖరారైన ఆర్డర్‌లో వస్తువు",
@@ -48,6 +58,11 @@ export const materialReviewCopy={
     "Which material and unit will you use at this site?",
     "ఈ పనికి ఏ సరుకు, ఏ కొలత వాడతారు?",
     "इस काम में कौन सा सामान, किस माप में लगेगा?"
+  ],
+  "mixedDigits": [
+    "Use one kind of digit in each number, for example 12 or १२, not 1२.",
+    "ఒక సంఖ్యలో ఒకే రకం అంకెలు వాడండి. ఉదా: 12 లేదా ౧౨; 1౨ వద్దు.",
+    "एक संख्या में एक तरह के अंक लिखें, जैसे 12 या १२; 1२ नहीं।"
   ],
   "needRecipe": [
     "For how much finished output, how much of this material do you use?",

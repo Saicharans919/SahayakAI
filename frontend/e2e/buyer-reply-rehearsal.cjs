@@ -86,8 +86,9 @@ async function run() {
       await expect(page.getByTestId("authenticated-test-notice")).toBeVisible();
       await page.getByTestId("audience-adult").click();
       const g = s => page.getByTestId("local-founder-" + s);
-      // Discovery omits the progress rail until an offer is selected. In a wide
-      // viewport the only panel must occupy the full form, not its 13rem rail.
+      // The first guided task is not a cost worksheet. Until deliberately
+      // requested, no progress rail or numeric input exists; the one panel
+      // must occupy the full form at 320px and desktop.
       async function checkDiscoveryLayout(stage, width) {
         await page.setViewportSize({ width, height: 926 });
         await page.evaluate(async () => { await document.fonts.ready; });
@@ -95,24 +96,36 @@ async function run() {
           const form = document.querySelector(".trial-intake").getBoundingClientRect();
           const panel = document.querySelector(".trial-step").getBoundingClientRect();
           const rail = document.querySelector(".trial-progress")?.getBoundingClientRect();
-          const tiles = [...document.querySelectorAll("button[data-testid^=local-founder-skill-]")].map(e => e.getBoundingClientRect());
+          const buttons = [...document.querySelectorAll("button[data-testid^=local-founder-skill-]")]
+            .filter(e=>/^local-founder-skill-(?:cook|sew|repair|teach|sell|other|idea-[01])$/.test(e.dataset.testid)&&!e.closest("details:not([open])")&&e.getClientRects().length&&e.getBoundingClientRect().width>0);
+          const tiles = buttons.map(e => e.getBoundingClientRect());
           return { formWidth: form.width, panelWidth: panel.width, hasRail: !!rail,
-            railBeside: !!rail && rail.right <= panel.left + 1,
-            railAbove: !!rail && rail.bottom <= panel.top + 1,
             minTileWidth: Math.min(...tiles.map(t => t.width)),
-            safeTiles: tiles.length >= 6 && tiles.every(t => t.width >= 48 && t.height >= 48 && t.left >= -1 && t.right <= innerWidth + 1),
+            visibleTiles: buttons.filter(b=>!b.dataset.testid.includes("skill-idea-")).length,
+            visibleIdeas: buttons.filter(b=>b.dataset.testid.includes("skill-idea-")).length,
+            safeTiles: tiles.every(t => t.width >= 48 && t.height >= 48 && t.left >= -1 && t.right <= innerWidth + 1),
             noOverflow: document.documentElement.scrollWidth <= innerWidth + 1 };
         });
         const label = lang + " " + stage + " " + width + "px";
         assert(geometry.safeTiles && geometry.noOverflow, label + ": reachable tiles without horizontal overflow");
-        if (stage !== "offer") {
-          assert.equal(geometry.hasRail, false, label + ": progress rail is absent");
-          assert(geometry.panelWidth >= geometry.formWidth - 1, label + ": sole panel spans full form");
+        assert.equal(geometry.hasRail, false, label + ": progress rail is absent");
+        assert(geometry.panelWidth >= geometry.formWidth - 1, label + ": sole panel spans full form");
+        if (stage === "initial") {
+          assert.equal(geometry.visibleTiles, 6, label + ": only the skill choices are displayed");
+          assert.equal(geometry.visibleIdeas, 0);
           if (width >= 850) assert(geometry.minTileWidth >= 200, label + ": desktop skill tiles have usable width");
+          await expect(g("offer")).not.toBeVisible();
+          await expect(g("buyer-open")).toHaveCount(0);
+        } else if (stage === "skill") {
+          assert.equal(geometry.visibleTiles, 0, label + ": skill choices collapse after selecting");
+          assert.equal(geometry.visibleIdeas, 2, label + ": two ideas remain visible");
         } else {
-          assert.equal(geometry.hasRail, true, label + ": progress rail returns");
-          assert(width >= 850 ? geometry.railBeside : geometry.railAbove, label + ": rail remains correctly placed");
+          assert.equal(geometry.visibleTiles, 0);
+          assert.equal(geometry.visibleIdeas, 0, label + ": later help is no longer buried below the choices");
+          await expect(g("buyer-open")).toBeVisible();
+          await expect(g("offer")).toBeVisible();
         }
+        for(const id of ["quantity","resource-available","unitCost"])await expect(g(id)).toHaveCount(0);
       }
       for (const stage of ["initial", "skill", "offer"]) {
         if (stage === "initial") await g("mode-discover").click();
@@ -176,6 +189,26 @@ async function run() {
           && document.documentElement.scrollWidth <= innerWidth + 1;
       }), true, lang + ": keyboard controls fit 320px and meet touch targets");
       await g("amounts-visibility").click(); await expect(g("reply-practice-result")).toHaveCount(0);
+      await g("amounts-visibility").click();
+      await expect(g("no-spend-next")).toHaveCount(0); // old review retired by Hide
+      await g("buyer-review").click();
+      await g("no-spend-next").click();
+      await expect(g("route")).toHaveAttribute("data-stage","review");
+      await expect(g("guided-continuation")).toBeVisible();
+      await expect(g("quantity")).toHaveCount(0);
+      await g("setup-toggle").click();
+      await expect(g("setup-question")).toBeVisible();
+      await g("daily-open").click(); await g("daily-confirm").click();
+      await g("private-one-order").click();
+      await expect(g("offer")).toHaveValue("");
+      await g("offer").fill("Fictional bag repair order");
+      await g("no-spend-next").click();
+      await expect(g("route")).toHaveAttribute("data-stage","review");
+      await g("begin-practice").click();
+      await g("handover-handedOver").click(); await g("payment-unpaid").click(); await g("next-receipt").click();
+      await expect(g("receipt")).toHaveAttribute("data-reason","collectionOpen");
+      await g("exit").click();
+      await expect(g("route")).toHaveCount(0);
       assert.deepEqual(errors, []);
       assert.deepEqual(await page.evaluate(() => window.__replyPracticeProbes), []);
       assert.deepEqual(blocked, []);

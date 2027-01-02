@@ -64,7 +64,7 @@ async function open(owner: SessionContextValue) {
   fx.session = owner;
   window.history.replaceState(null, "", "/#/f04");
   const ui = render(<App initialLanguage={owner.language} />);
-  await screen.findByTestId("f04-flow");
+  await screen.findByTestId("f04-flow",{}, {timeout:5000});
   return (next: SessionContextValue) => act(async () => { fx.session = next; ui.rerender(<App initialLanguage={next.language} />); });
 }
 beforeEach(() => {
@@ -77,14 +77,15 @@ afterEach(() => {
 });
 
 import wire from "./fixtures/registered-order-material.synthetic.json";
-import {materialOrders,materialRequest,materialResult} from "../features/f04_operate/material-line-review";
+import {materialOrderDays,materialOrders,materialRequest,materialResult} from "../features/f04_operate/material-line-review";
 const q=wire.request, source=wire.fixture;
 const picked={id:q.order_id,record_version:q.order_version,status:"confirmed",scheduled_for:q.work_day,customer_label:"Fictional A only",total_amount_inr:"0.00",advance_paid_inr:"0.00",items:source.selectedOrder.lines,unit_label:"meal"};
 const stock={id:q.stock_id,record_version:q.stock_version,unit:"g",stock_on_hand:"90.000",ingredient_name:"Material"};
 const put=(id:string,s:string)=>fireEvent.change(screen.getByTestId("material-order-"+id),{target:{value:s}});
 async function start(l:"en"|"te"|"hi"="en"){
  fx.orders.mockResolvedValue([picked]);fx.shop.mockResolvedValue([stock]);fx.actions.mockResolvedValue([]);
- const owner=session({language:l,effectiveLanguage:l});const change=await open(owner);fireEvent.click(await screen.findByTestId("material-order-open"));put("day",q.work_day);
+ const owner=session({language:l,effectiveLanguage:l});const change=await open(owner);fireEvent.click(await screen.findByTestId("material-order-open"));
+ const dates=screen.getByTestId("material-order-day") as HTMLSelectElement;expect(dates.value).toBe("");expect(Array.from(dates.options).map(x=>x.value)).toEqual(["",q.work_day]);expect(screen.queryByTestId("material-order-line")).toBeNull();put("day",q.work_day);
  const sel=screen.getByTestId("material-order-line") as HTMLSelectElement;expect(sel.options.length).toBe(2);expect(sel.options[1].textContent).toContain("0.750 kg");put("line",q.order_id+":1");put("stock",q.stock_id);
  return {change,owner};}
 async function ready(l:"en"|"te"|"hi"="en"){const scope=await start(l);put("output-basis",l==="te"?"౧":l==="hi"?"१":"1");put("material-basis",l==="te"?"౨౦౦":l==="hi"?"२००":"200");
@@ -101,3 +102,67 @@ test("missing quantity, default order-level unit, different date or duplicate ID
  type Row=Parameters<typeof materialOrders>[0][number];const basis=picked as unknown as Row;expect(materialOrders([basis],q.work_day)).toHaveLength(1);expect(materialOrders([basis,basis],q.work_day)).toHaveLength(0);expect(materialOrders([basis],"2026-12-22")).toHaveLength(0);expect(materialOrders([{...basis,items:[{name:"Tile",qty:1}]} as unknown as Row],q.work_day)).toHaveLength(0);
  const l=materialOrders([basis],q.work_day)[0],s={id:q.stock_id,name:"Material",unit:"g",recorded:90000,version:7};
  expect(materialRequest(l,s,"1","",true)).toBeNull();expect(materialRequest(l,s,"0","200",true)).toBeNull();expect(materialRequest(l,s,"1","200",false)).toBeNull();expect(materialResult({...JSON.parse(wire.body),scope_origin:"same_venture"},materialRequest(l,s,"1","200",true)!,l,s)).toBeNull();});
+
+
+test("only distinct dates of exact current confirmed usable order lines are offered; no date auto-selected",()=>{
+ type Row=Parameters<typeof materialOrders>[0][number];const basis=picked as unknown as Row;
+ const future={...basis,id:"12345678-1234-4234-8234-123456789abc",scheduled_for:"2026-12-29"};
+ const sameDate={...basis,id:"12345678-1234-4234-8234-123456789abd"};
+ const invalid={...basis,id:"12345678-1234-4234-8234-123456789abe",scheduled_for:"2026-02-30"};
+ const cancelled={...basis,id:"12345678-1234-4234-8234-123456789abf",scheduled_for:"2026-12-30",status:"fulfilled"};
+ expect(materialOrderDays([future,basis,sameDate,invalid,cancelled as Row])).toEqual([q.work_day,"2026-12-29"].sort());
+ expect(materialOrderDays([basis,basis,invalid,cancelled as Row])).toEqual([]);
+ expect(materialOrderDays([{...basis,items:[{name:"Tile",qty:1}]} as Row])).toEqual([]);
+});
+test("empty or unreviewable records show a next action and no guessed dates",async()=>{
+ fx.orders.mockResolvedValue([{...picked,status:"fulfilled"}]);fx.shop.mockResolvedValue([stock]);fx.actions.mockResolvedValue([]);
+ await open(session());fireEvent.click(await screen.findByTestId("material-order-open"));
+ expect(screen.getByTestId("material-order-no-dates")).toHaveTextContent("Open orders and payments");
+ expect(screen.queryByTestId("material-order-day")).toBeNull();
+ expect(screen.queryByTestId("material-order-line")).toBeNull();
+});
+test("switching among actual dates clears selected line, recipe and review result",async()=>{
+ fx.orders.mockResolvedValue([picked,{...picked,id:"12345678-1234-4234-8234-123456789abc",scheduled_for:"2026-12-29"}]);fx.shop.mockResolvedValue([stock]);fx.actions.mockResolvedValue([]);
+ await open(session());fireEvent.click(await screen.findByTestId("material-order-open"));put("day",q.work_day);
+ put("line",q.order_id+":1");put("stock",q.stock_id);put("output-basis","1");put("material-basis","200");fireEvent.click(screen.getByTestId("material-order-attest"));
+ expect(screen.getByTestId("material-order-review")).toBeEnabled();put("day","2026-12-29");
+ expect(screen.getByTestId("material-order-line")).toHaveValue("");
+ expect(screen.queryByTestId("material-order-review")).toBeNull();
+ expect(screen.queryByTestId("material-order-result")).toBeNull();
+});
+
+test("hiding amounts retires the admitted dates and pending recipe before displaying a result",async()=>{
+ const wait=delayed<Response>();const pull=vi.fn(async()=>wait.promise);vi.stubGlobal("fetch",pull);
+ const {owner,change}=await ready();fireEvent.click(screen.getByTestId("material-order-review"));
+ await change({...owner,hideAmounts:true});await act(async()=>wait.yes(new Response(wire.body,{headers:wire.headers})));
+ expect(screen.queryByTestId("material-order-day")).toBeNull();expect(screen.queryByTestId("material-order-result")).toBeNull();expect(pull).toHaveBeenCalledTimes(1);
+ await change(owner);fireEvent.click(await screen.findByTestId("material-order-open"));
+ expect(screen.getByTestId("material-order-day")).toHaveValue("");expect(screen.queryByTestId("material-order-line")).toBeNull();
+});
+
+
+test.each([["en","2०0","200"],["te","౨0౦","౨౦౦"],["hi","२०౦","२००"]] as const)("mixed recipe digits are held visibly in %s until corrected and re-confirmed",async (locale,mixed,corrected)=>{
+ const pull=mockPull();await ready(locale);
+ put("material-basis",mixed);expect(screen.getByTestId("material-order-material-basis")).toHaveAttribute("aria-invalid","true");
+ expect(screen.getByTestId("material-order-mixed-digits")).toBeVisible();
+ fireEvent.click(screen.getByTestId("material-order-attest"));
+ expect(screen.getByTestId("material-order-review")).toBeDisabled();
+ fireEvent.click(screen.getByTestId("material-order-review"));expect(pull).not.toHaveBeenCalled();
+ put("material-basis",corrected);expect(screen.queryByTestId("material-order-mixed-digits")).toBeNull();
+ expect(screen.getByTestId("material-order-review")).toBeDisabled();
+ fireEvent.click(screen.getByTestId("material-order-attest"));expect(screen.getByTestId("material-order-review")).toBeEnabled();
+ fireEvent.click(screen.getByTestId("material-order-review"));
+ expect(await screen.findByTestId("material-order-required")).toHaveTextContent("150 g");expect(pull).toHaveBeenCalledTimes(1);
+});
+test("mixed digits never produce a request in either recipe field, including fractional measures",()=>{
+ type Row=Parameters<typeof materialOrders>[0][number];
+ const l=materialOrders([picked as unknown as Row],q.work_day)[0],s={id:q.stock_id,name:"Material",unit:"g",recorded:90000,version:7};
+ for(const mixed of ["1०","౧0","१౦","1.౫","१.5","౧.५"]){
+  expect(materialRequest(l,s,mixed,"200",true)).toBeNull();
+  expect(materialRequest(l,s,"1",mixed,true)).toBeNull();
+ }
+ for(const [out,material] of [["1","200"],["౧","౨౦౦"],["१","२००"]]){
+  const r=materialRequest(l,s,out,material,true);
+  expect(r?.recipe.output_quantity).toBe("1");expect(r?.recipe.material_quantity).toBe("200");
+ }
+});

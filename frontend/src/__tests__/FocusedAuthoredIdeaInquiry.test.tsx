@@ -93,7 +93,7 @@ test.each(["en","te","hi"] as const)("%s: known preset requires explicit click a
  const safe=mount(locale);click("mode-discover");click("skill-cook");
  const oldPreset=retain("skill-cook"), oldIdea=retain("skill-idea-0");
  click("skill-idea-0");expect(el("offer")).not.toHaveValue("");
- click("skill-other");expect(el("offer")).toHaveValue("");
+ (el("change-skills") as HTMLDetailsElement).open=true;click("skill-other");expect(el("offer")).toHaveValue("");
  write("skill",skillLabel(locale,"cook"));expect(el("offer")).toHaveValue("");
  oldPreset();oldIdea();absent("skill-idea-0");expect(el("offer")).toHaveValue("");
  click("amounts-visibility");oldIdea();absent("offer");

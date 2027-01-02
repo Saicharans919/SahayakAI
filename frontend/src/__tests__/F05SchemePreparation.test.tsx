@@ -65,7 +65,7 @@ async function enterMyBusinessSchemes() {
   fireEvent.click(await screen.findByTestId("biz-tab-schemes"));
   await screen.findByTestId("f05-scheme-preparation");
 }
-async function mount(route: "business" | "f05" | "connect") {
+async function mount(route: "business" | "f05" | "connect" | "home") {
   vi.resetModules();
   history.replaceState(null, "", "/#/" + route);
   const { audioController } = await import("../voice/audioController");
@@ -96,6 +96,7 @@ afterEach(() => {
     history.replaceState(null, "", "/");
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     fixture.session = null;
   }
 });
@@ -178,4 +179,108 @@ test("mask, tab and owner boundary keep founder answers out of the next visit", 
   expect(node("vendor")).toHaveValue("unknown");
   expect(fixture.directory).not.toHaveBeenCalled();
   expect(fixture.referrals).not.toHaveBeenCalled();
+});
+
+const official = (key: string)=>screen.getByTestId("f05-official-"+key);
+const regional = (key: string)=>screen.getByTestId("regional-"+key);
+function assertLink(node: HTMLElement, href: string) {
+  expect(node).toBeVisible();
+  expect(node).toHaveAttribute("href", href);
+  expect(node).toHaveAttribute("target", "_blank");
+  expect(node).toHaveAttribute("rel", "noopener noreferrer");
+  expect(node).toHaveAttribute("referrerpolicy", "no-referrer");
+}
+function retainedLink(node: HTMLElement) {
+  const key=Object.keys(node).find(k=>k.startsWith("__reactProps$"))!;
+  return (node as unknown as Record<string,{onClick:(e:{preventDefault:()=>void})=>void}>)[key].onClick;
+}
+
+test.each(["en","te","hi"] as const)("owner in %s sees official navigation before any desk or scheme request", async language=>{
+  fixture.session=own({language,effectiveLanguage:language});
+  await mount("business");await enterMyBusinessSchemes();
+  expect(official("navigation")).toBeVisible();
+  expect(official("navigation")).toHaveAttribute("lang",language);
+  assertLink(official("schemes"),"https://www.myscheme.gov.in/search");
+  assertLink(official("registration"),"https://udyamregistration.gov.in/Important.aspx");
+  assertLink(official("finance"),"https://www.financialservices.gov.in/jansamarth");
+  expect(node("not-checked")).toBeVisible();
+  expect(regional("public-area")).toHaveValue("");
+  expect(screen.queryByTestId("regional-public-link")).toBeNull();
+  expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  expect(fixture.directory).not.toHaveBeenCalled();
+  expect(fixture.referrals).not.toHaveBeenCalled();
+});
+
+test("g2 signed-in task opens useful official links; regional and activity choices remain independent and no writes/read requests occur",async()=>{
+  vi.stubEnv("VITE_RENDER_AUTH_TEST","true");
+  vi.stubEnv("VITE_RENDER_READ_ONLY_STAGING","false");
+  fixture.session=own();
+  await mount("home");
+  fireEvent.click(await screen.findByTestId("auth-task-schemes"));
+  expect(await screen.findByTestId("f05-official-navigation")).toBeVisible();
+  assertLink(official("schemes"),"https://www.myscheme.gov.in/search");
+  expect(official("navigation")).toHaveTextContent("In this test");
+  expect(regional("public-area")).toHaveValue("");
+  expect(screen.queryByTestId("regional-public-link")).toBeNull();
+  fireEvent.change(regional("public-area"),{target:{value:"mkp"}});
+  expect(screen.queryByTestId("regional-public-link")).toBeNull();
+  fireEvent.click(regional("public-confirm"));
+  assertLink(regional("public-link"),"https://markapur.cdma.ap.gov.in/services");
+  expect(screen.queryByTestId("regional-mepma-link")).toBeNull();
+  fireEvent.click(regional("mepma-choice"));
+  assertLink(regional("mepma-link"),"https://www.apmepma.gov.in/");
+  expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  fireEvent.click(regional("food-choice"));
+  assertLink(regional("food-link"),"https://foscos.fssai.gov.in/");
+  fireEvent.change(regional("public-area"),{target:{value:"knl-city"}});
+  expect(screen.queryByTestId("regional-mepma-link")).toBeNull();
+  expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  fireEvent.click(regional("public-confirm"));
+  expect(screen.queryByTestId("regional-kurnool-link")).toBeNull();
+  fireEvent.click(regional("kurnool-choice"));
+  assertLink(regional("kurnool-link"),"https://kurnool.cdma.ap.gov.in/ulbprofile/kurnool/services/");
+  fireEvent.change(regional("public-area"),{target:{value:"knl"}});
+  expect(screen.queryByTestId("regional-kurnool-link")).toBeNull();
+  fireEvent.click(regional("public-confirm"));
+  assertLink(regional("public-link"),"https://kurnool.ap.gov.in/industries/");
+  expect(screen.queryByTestId("regional-kurnool-choice")).toBeNull();
+  expect(screen.queryByTestId("regional-mepma-choice")).toBeNull();
+  const retained=retainedLink(official("schemes"));
+  fireEvent.click(screen.getByTestId("auth-task-back"));
+  expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
+  const denied=vi.fn();retained({preventDefault:denied});expect(denied).toHaveBeenCalledOnce();
+  fireEvent.click(await screen.findByTestId("auth-task-schemes"));
+  expect(await screen.findByTestId("regional-public-area")).toHaveValue("");
+  expect(fixture.directory).not.toHaveBeenCalled();
+  expect(fixture.referrals).not.toHaveBeenCalled();
+});
+
+test("ordinary guest can browse, but fictional preview keeps all national and regional links out",async()=>{
+  fixture.session=own({phase:"guest",founderId:null,authToken:null});
+  await mount("f05");expect(await screen.findByTestId("f05-official-navigation")).toBeVisible();
+  cleanup();
+  vi.stubEnv("VITE_RENDER_READ_ONLY_STAGING","true");
+  await mount("f05");await screen.findByTestId("f05-scheme-preparation");
+  expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
+  expect(screen.queryByTestId("regional-public-links")).toBeNull();
+});
+
+test.each([{practiceMode:true},{hydrating:true},{hideAmounts:true}])("privacy/practice/loading boundary does not expose official navigation: %o",async condition=>{
+  fixture.session=own(condition);
+  await mount("f05");await screen.findByTestId("f05-flow");
+  expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
+  expect(screen.queryByTestId("regional-public-links")).toBeNull();
+});
+
+test("a changed owner retires previously captured public-link handlers and regional choice",async()=>{
+  fixture.session=own();
+  const ui=await mount("f05");await screen.findByTestId("f05-official-navigation");
+  const retained=retainedLink(official("schemes"));
+  fireEvent.change(regional("public-area"),{target:{value:"mkp"}});
+  fireEvent.click(regional("public-confirm"));
+  expect(regional("public-link")).toBeVisible();
+  await ui.update(own({generation:2,founderId:"second-synthetic-owner",authToken:"other-token"}));
+  expect(await screen.findByTestId("regional-public-area")).toHaveValue("");
+  expect(screen.queryByTestId("regional-public-link")).toBeNull();
+  const denied=vi.fn();retained({preventDefault:denied});expect(denied).toHaveBeenCalledOnce();
 });

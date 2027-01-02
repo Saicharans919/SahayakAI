@@ -48,7 +48,7 @@ test("reset and Leave retire the guest secondary task disclosure",()=>{
  expect(exit).toHaveBeenCalledTimes(1);expect(task).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
 });
 test.each(["en","te","hi"] as const)("a focused discovery begins with skill-based concrete ideas, not demand claims (%s)",locale=>{
- const {fetcher}=mount(locale);click("mode-discover");click("skill-cook");click("skill-idea-0");expect((el("offer") as HTMLTextAreaElement).value.length).toBeGreaterThan(10);click("resource-available");click("step-next");write("unit","meal");click("step-next");expect(el("work")).toBeVisible();expect(el("sell")).not.toBeVisible();click("cash-noSpend");click("review-offer");expect(el("focused-decision")).toBeVisible();expect(el("review-details").closest("details")).not.toHaveAttribute("open");expect(fetcher).not.toHaveBeenCalled();
+ const {fetcher}=mount(locale);click("mode-discover");click("skill-cook");click("skill-idea-0");expect((el("offer") as HTMLTextAreaElement).value.length).toBeGreaterThan(10);expect(screen.queryByTestId(id("resource-available"))).toBeNull();click("step-next");write("unit","meal");click("step-next");(el("resource-section") as HTMLDetailsElement).open=true;click("resource-available");expect(el("work")).toBeVisible();expect(el("sell")).not.toBeVisible();click("cash-noSpend");click("review-offer");expect(el("focused-decision")).toBeVisible();expect(el("review-details").closest("details")).not.toHaveAttribute("open");expect(fetcher).not.toHaveBeenCalled();
 });
 test.each(["en","te","hi"] as const)("skill-only discovery cannot skip into blank batch inputs and offers a direct no-spend observation (%s)",locale=>{
  const {task,records,fetcher}=mount(locale),writes=vi.spyOn(Storage.prototype,"setItem");
@@ -64,7 +64,7 @@ test.each(["en","te","hi"] as const)("skill-only discovery cannot skip into blan
  expect(el("choose-before-batch")).toHaveTextContent(copy.chooseFirst);
  const observe=el("skill-observation-open"),retiredObserve=retainedClick(observe);
  expect(observe).toHaveTextContent(copy.observeFirst);expect(observe).toBeVisible();noBatch();
- fireEvent.submit(el("offer").closest("form")!);currentHeading(c.skill);noBatch();
+ fireEvent.submit(el("offer").closest("form")!);currentHeading(c.skill,false);expect(screen.getByRole("heading",{name:c.chooseOption})).toHaveFocus();noBatch();
  click("skill-observation-open");expect(el("skill-observation")).toHaveTextContent(observation.boundary);
  expect(el("skill-observation-basis")).toHaveTextContent(observation.basis.unknown);
  expect(el("skill-observation-step")).toHaveTextContent(observation.steps.unknown);
@@ -83,6 +83,8 @@ test.each(["en","te","hi"] as const)("own idea enables optional batch; deleting 
  const offer=locale==="te"?"బ్యాగు మరమ్మత్తు":locale==="hi"?"बैग की मरम्मत":"Bag repairs";
  write("offer",offer);expect(el("buyer-open")).toHaveTextContent(copy.open);
  expect(el("step-next")).toHaveTextContent(copy.next);
+ expect(screen.queryByTestId(id("jump-2"))).toBeNull();
+ click("step-next");click("step-back");
  const next=retainedClick(el("step-next")) as unknown as (e:{preventDefault:()=>void})=>void;
  const jump=retainedClick(el("jump-2"));
  write("offer","");next({preventDefault:()=>{}});jump();fireEvent.submit(el("offer").closest("form")!);
@@ -158,7 +160,7 @@ test.each(focusedIntakeModes)("%s %s shows and focuses only the current private 
     expect(screen.queryByTestId(id("jump-0"))).toBeNull();
     click("skill-cook");click("skill-idea-0");
   }else write("offer","Fictional bag repair");
-  expect(el("jump-0")).toHaveAttribute("aria-current","step");
+  expect(screen.queryByTestId(id("jump-0"))).toBeNull();
   const offerText=(el("offer") as HTMLTextAreaElement).value;
   expect(offerText).not.toBe("");
   click("step-next");
@@ -225,4 +227,74 @@ test("standalone authenticated task menu retains its own heading and the existin
   expect(within(menu).getByRole("heading",{level:1,name:authTestTaskCopy("en").title})).toBeVisible();
   fireEvent.click(screen.getByTestId("auth-task-stock"));
   expect(choose).toHaveBeenCalledWith("stock");
+});
+
+test.each(["en","te","hi"] as const)("a founder can get to setup from an idea without entering any figures, and a fresh separate order remains paper-only (%s)",locale=>{
+  const {task,records,fetcher}=mount(locale),writes=vi.spyOn(Storage.prototype,"setItem");
+  click("mode-critique");
+  expect(el("offer")).toBeVisible();
+  for(const name of ["buyer-open","step-next","jump-0","quantity","no-spend-next"])expect(screen.queryByTestId(id(name))).toBeNull();
+  write("offer","Fictional home snack service");
+  expect(el("buyer-open")).toHaveClass("trial-primary");
+  expect(screen.queryByTestId(id("jump-0"))).toBeNull();
+  click("buyer-open");click("buyer-unknown");click("buyer-review");
+  expect(el("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+  const old=retainedClick(el("no-spend-next"));
+  write("offer","Fictional bag repair");old();
+  expect(el("route")).toHaveAttribute("data-stage","offer");
+  expect(screen.queryByTestId(id("no-spend-next"))).toBeNull();
+  click("buyer-review");click("no-spend-next");
+  expect(el("route")).toHaveAttribute("data-stage","review");
+  expect(el("focused-decision")).toHaveTextContent(focusedGuideCopy(locale).noSpend);
+  expect(el("guided-continuation")).toBeVisible();
+  expect(screen.queryByTestId(id("quantity"))).toBeNull();
+  expect(screen.queryByTestId(id("begin-practice"))).toBeVisible();
+  click("daily-open");click("daily-confirm");click("private-one-order");
+  expect(el("offer")).toHaveValue("");
+  write("offer","New fictional order");
+  click("no-spend-next");click("begin-practice");click("handover-handedOver");click("payment-unpaid");click("next-receipt");
+  expect(el("receipt")).toHaveAttribute("data-reason","collectionOpen");
+  expect(task).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+});
+test.each(["en","te","hi"] as const)("skill choices collapse after selection and buyer help takes precedence over financial forms (%s)",locale=>{
+  const {fetcher}=mount(locale);
+  click("mode-discover");
+  expect(el("skill-cook")).toBeVisible();
+  expect(el("own-idea-disclosure")).not.toHaveAttribute("open");
+  expect(el("offer")).not.toBeVisible();
+  click("skill-cook");
+  expect(el("choose-different-skill")).not.toHaveAttribute("open");
+  expect(el("skill-cook")).not.toBeVisible();
+  expect(el("skill-idea-0")).toBeVisible();expect(el("skill-idea-1")).toBeVisible();
+  click("skill-idea-0");
+  expect(el("change-skills")).not.toHaveAttribute("open");
+  expect(el("skill-cook")).not.toBeVisible();
+  expect(el("offer")).toBeVisible();expect(el("buyer-open")).toBeVisible();
+  expect(el("buyer-open")).toHaveFocus();
+  for(const name of ["jump-0","quantity","resource-available","no-spend-next"])expect(screen.queryByTestId(id(name))).toBeNull();
+  click("buyer-open");click("buyer-unknown");click("buyer-review");click("no-spend-next");
+  expect(el("route")).toHaveAttribute("data-stage","review");
+  expect(el("guided-continuation")).toBeVisible();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+test("an old direct no-spend action cannot enter review after Hide or after cost planning opens",()=>{
+  const {fetcher}=mount();
+  click("mode-critique");write("offer","Fictional work");click("buyer-open");click("buyer-unknown");click("buyer-review");
+  const masked=retainedClick(el("no-spend-next"));click("amounts-visibility");masked();click("amounts-visibility");masked();
+  expect(el("route")).toHaveAttribute("data-stage","offer");
+  click("buyer-review");const old=retainedClick(el("no-spend-next"));
+  click("step-next");old();expect(el("quantity")).toBeVisible();
+  click("step-back");old();expect(screen.queryByTestId(id("no-spend-next"))).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("the disclosed own-idea editor stays editable when correcting all its text",()=>{
+  mount();click("mode-discover");
+  (el("own-idea-disclosure") as HTMLDetailsElement).open=true;
+  write("offer","Fictional idea");
+  expect(el("offer")).toBeVisible();expect(el("buyer-open")).toBeVisible();
+  write("offer","");
+  expect(el("offer")).toBeVisible();
+  expect(screen.queryByTestId(id("buyer-open"))).toBeNull();
+  expect(screen.queryByTestId(id("step-next"))).toBeNull();
 });

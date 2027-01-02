@@ -7,6 +7,7 @@ import {
 } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
 import { WorkAreaDeskPreview } from "./work-area-desk-preview";
+import { SchemePublicNavigation } from "./SchemePublicNavigation";
 import { PrivateHelpSheet, PrivateHelpSheetClosed } from "./PrivateHelpSheet";
 import type { Language, TranslationBundle } from "../../i18n";
 import {
@@ -316,6 +317,10 @@ function SupportVisit({
   const sheetVisit = useMemo(() => ({}), [scope, ownerToken, guest, language]);
 
   const schemeHeading = localSchemeHeading(language);
+  const directoryAvailable = import.meta.env.VITE_RENDER_READ_ONLY_STAGING !== "true" &&
+    !maskedConnect && !session.practiceMode && Boolean(ownerToken || guest) &&
+    session.effectiveLanguage === language &&
+    (language === "en" || language === "te" || language === "hi");
 
   return (
     <div className="space-y-4" data-testid="f05-flow">
@@ -363,6 +368,10 @@ function SupportVisit({
           {t.flows.f05.tabLocalHelp}
         </button>
       </div>
+
+      {activeTab === "schemes" && directoryAvailable &&
+        (language === "en" || language === "te" || language === "hi") &&
+        <SchemePublicNavigation language={language} visit={sheetVisit} currentVisit={currentDeskVisit} />}
 
       {activeTab === "schemes" && (
         <SchemePreparation key={`${language}:${hideAmounts}`} language={language} hideAmounts={hideAmounts}
