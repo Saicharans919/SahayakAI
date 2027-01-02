@@ -52,9 +52,11 @@ let stage="start";
    assert(cookies.some(c=>c.name==="sahayak_session"&&c.httpOnly));assert(cookies.some(c=>c.name==="sahayak_csrf"&&!c.httpOnly));
  }
  async function mountLegacy(){
-   await expect(q("nav-cofounder").or(q("cofounder-workspace")).first()).toBeVisible();
-   if(!await q("cofounder-text-input").isVisible())await q("nav-cofounder").click();
+   await expect(q("nav-cofounder")).toBeVisible();
+   await q("nav-cofounder").click();
    await expect(q("cofounder-text-input")).toBeVisible();
+   await expect(q("cofounder-send-btn")).toBeVisible();
+   await page.waitForLoadState("networkidle",{timeout:10000});
    await expect(q("planner-owner-live")).toHaveCount(0);await expect(q("planner-owner-contract-test")).toHaveCount(0);
    await expect(q("personal-context")).toBeVisible();
  }
@@ -62,7 +64,10 @@ let stage="start";
    if(!await q("personal-context-confirmed").isVisible()){
      const n=streamCalls;
      if(draft){
-       await q("cofounder-text-input").fill(draft);await q("cofounder-send-btn").click();
+       await q("cofounder-text-input").fill(draft);
+       try{await expect(q("cofounder-text-input")).toHaveValue(draft);await expect(q("cofounder-send-btn")).toBeEnabled();}
+       catch(e){console.error("Legacy composer closed diagnostic "+JSON.stringify({inputRetained:await q("cofounder-text-input").inputValue().catch(()=>null)===draft,sendVisible:await q("cofounder-send-btn").isVisible().catch(()=>false),sendEnabled:await q("cofounder-send-btn").isEnabled().catch(()=>false)}));throw e;}
+       await q("cofounder-send-btn").click();
        await expect(q("personal-context-state")).toBeVisible();
        assert.equal(streamCalls,n,"Unreviewed draft must not dispatch");
      }else if(!await q("personal-context-state").isVisible())await q("personal-context-open").click();
@@ -90,6 +95,7 @@ let stage="start";
  async function send(message){
    const before=streamCalls,priorReplies=await q("cofounder-assistant-reply").count();
    await q("cofounder-text-input").fill(message);
+   await expect(q("cofounder-text-input")).toHaveValue(message);
    await expect(q("cofounder-send-btn")).toBeEnabled();
    const p=page.waitForResponse(r=>r.url()===streamPath&&r.request().method()==="POST");
    await q("cofounder-send-btn").click();
@@ -166,8 +172,11 @@ let stage="start";
  // Candidate-only navigation, not verified address or eligibility.
  await expect(location.locator('a[href="https://kurnool.ap.gov.in/industries/"]')).toBeVisible();
  await expect(location.locator('a[href="https://kurnool.cdma.ap.gov.in/ulbprofile/kurnool/services/"]')).toBeVisible();
- assert(!JSON.stringify(locator).includes('"candidate_only":false'));
+ assert.equal(locator.candidate_only,true);assert.equal(locator.area_classification,"unknown");
+ assert(locator.offices.every(x=>!x.phone),"No unverified phone for candidate office referral");
  stage="explicit actual funds review and persisted setup";
+ if(!await firstCard.isVisible())await page.getByText("ఇంతకుముందు మాట్లాడినవి",{exact:true}).click();
+ await expect(firstCard).toBeVisible();
  const saveExpect=page.waitForResponse(r=>r.url()===applyPath&&r.request().method()==="POST");
  await firstCard.getByTestId("proposal-edit-biz-name").fill(h.label);
  await firstCard.getByTestId("proposal-edit-savings").fill("౫,౦౦౦");
@@ -205,10 +214,10 @@ let stage="start";
  const drafts=exp.payload.turn.proposal.money_drafts;
  assert.equal(drafts.length,2);assert.deepEqual(drafts.map(d=>Number(d.amount_inr)).sort((a,b)=>a-b),[150,300]);
  assert.equal(applyCalls,2,"Model output cannot auto-write expense");
- const cards=q("proposal-card-record_money");
- const n=await cards.count();assert(n>=3);
- await approveMoney(cards.nth(n-2),"expense",300);
- await approveMoney(cards.nth(n-1),"expense",150);
+ const cards=page.locator("article.cf-turn").last().getByTestId("proposal-card-record_money");
+ await expect(cards).toHaveCount(2);
+ await approveMoney(cards.nth(0),"expense",300);
+ await approveMoney(cards.nth(1),"expense",150);
  stage="My Business persisted reload";
  await q("nav-business").click();await expect(q("my-business-view")).toBeVisible();
  await expect(q("approved-business-plan-card")).toContainText(h.label);
