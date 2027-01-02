@@ -1,0 +1,74 @@
+// Dedicated normal-owner test harness. Actual canonical HTTP only; no response fulfillment.
+const fs=require("node:fs"),assert=require("node:assert/strict"),path=require("node:path");
+const {chromium}=require("playwright"),{expect}=require("@playwright/test");
+const {runCloudKitchenOwnerProof}=require("./cloud-kitchen-owner-proof.cjs");
+let stage="setup";
+(async()=>{
+ assert.equal(process.env.SAHAYAK_RUN_NORMAL_OWNER_CONTRACT,"1");
+ const file=process.env.SAHAYAK_C1_FIXTURE_HANDSHAKE;assert(file&&path.isAbsolute(file));
+ const h=JSON.parse(fs.readFileSync(file,"utf8")),origin=h.origin;
+ assert.equal(h.mode,"mock_injected");assert.match(origin,/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/);
+ assert.notEqual(h.owner_a,h.owner_b);assert.match(h.owner_a,/^[a-f0-9-]{36}$/);
+ const browser=await chromium.launch({headless:true,args:["--disable-background-networking","--disable-component-update","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--proxy-server=http://127.0.0.1:1","--proxy-bypass-list=127.0.0.1"]});
+ try{
+  const context=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+  const page=await context.newPage(),q=id=>page.getByTestId(id),headers={"X-Sahayak-Audience":"adult"};
+  const counts=async ctx=>{const r=await ctx.request.get(origin+"/private-fixture/counts",{headers,maxRedirects:0});assert.equal(r.status(),200);return r.json()};
+  await context.addInitScript(()=>{const unexpected=[];Object.defineProperty(window,"__ownerMockUnexpected",{value:unexpected});for(const [obj,key] of [[navigator.mediaDevices,"getUserMedia"],[window.speechSynthesis,"speak"]])if(obj&&typeof obj[key]==="function")obj[key]=()=>{unexpected.push(key);throw Error("Speech disabled in proof")};});
+  const signIn=async()=>{
+   await page.goto(origin+"/");
+   let login=q("auth-screen");
+   const choose=q("start-select-en"),adult=q("audience-adult"),entry=q("blueprint-owner-entry");
+   await expect(login.or(choose).or(adult).or(entry).first()).toBeVisible();
+   if(await choose.isVisible())await choose.click();
+   await expect(login.or(adult).or(entry).first()).toBeVisible();
+   if(await adult.isVisible())await adult.click();
+   await expect(login.or(entry).first()).toBeVisible();
+   if(await entry.isVisible())await entry.click();
+   await expect(login).toBeVisible();
+   await q("auth-phone-input").fill("9800000001");await q("auth-password-input").fill(h.password_a);
+   const [r]=await Promise.all([page.waitForResponse(x=>x.url()===origin+"/v1/auth/login"&&x.request().method()==="POST"),q("auth-submit-btn").click()]);
+   assert.equal(r.status(),200);assert.equal((await r.json()).founder_id,h.owner_a);
+   const cookies=await context.cookies(origin),session=cookies.find(x=>x.name==="sahayak_session"),csrf=cookies.find(x=>x.name==="sahayak_csrf");
+   assert(session?.httpOnly&&session.value);assert(csrf?.value&&!csrf.httpOnly);
+   return session.value;
+  };
+  stage="normal owner browser";
+  const result=await runCloudKitchenOwnerProof({page,origin,
+   openOwner:async()=>{await signIn();await expect(q("nav-cofounder").or(q("planner-owner-contract-test")).first()).toBeVisible();if(!await q("planner-owner-contract-test").isVisible())await q("nav-cofounder").click();await expect(q("planner-owner-contract-test")).toBeVisible();},
+   readCounts:async()=>{const c=await counts(context);assert.equal(c.owner,h.owner_a);return c;},
+   openSavedBusiness:async (p,venture,opts={})=>{
+    if(opts.relogin){
+     const cookies=await context.cookies(origin),csrf=cookies.find(x=>x.name==="sahayak_csrf")?.value,oldSession=cookies.find(x=>x.name==="sahayak_session")?.value;
+     assert(csrf&&oldSession);
+     const logout=await context.request.post(origin+"/v1/auth/logout",{headers:{...headers,"X-CSRF-Token":csrf,"Origin":origin},maxRedirects:0});
+     assert([200,204].includes(logout.status()));
+     const check=await context.request.get(origin+"/v1/auth/me",{headers,maxRedirects:0});assert.equal(check.status(),401);
+     const currentSession=await signIn();assert.notEqual(currentSession,oldSession);
+    }
+    await expect(q("nav-business")).toBeVisible();
+    if(!await q("venture-case-item-"+venture).isVisible()){
+     await q("nav-business").click();
+     if(await q("biz-venture-cases-toggle").isVisible()&&!await q("venture-case-item-"+venture).isVisible())await q("biz-venture-cases-toggle").click();
+    }
+    await expect(q("venture-case-item-"+venture)).toBeVisible();
+    if(!await q("venture-case-selected").isVisible())await q("venture-case-item-"+venture).click();
+   },
+   mockNoticeId:"planner-owner-contract-test",resumeId:()=>"owner-planner-resume",transitionId:()=>"owner-planner-transition-open",transitionConfirmId:()=>"owner-planner-transition-confirm",transitionSubmitId:()=>"owner-planner-transition-send"
+  });
+  stage="other-owner denial";
+  const other=await browser.newContext({serviceWorkers:"block"});
+  try{
+   const r=await other.request.post(origin+"/v1/auth/login",{data:{phone:"9800000002",password:h.password_b},maxRedirects:0});
+   assert.equal(r.status(),200);assert.equal((await r.json()).founder_id,h.owner_b);
+   const csrf=(await other.cookies(origin)).find(x=>x.name==="sahayak_csrf")?.value;assert(csrf);
+   const foreign=await other.request.post(origin+"/v1/cofounder/planner/ventures/"+result.venture+"/resume",{headers:{...headers,"X-CSRF-Token":csrf,"Origin":origin},data:{locale:"en",expected_venture_case_revision:2},maxRedirects:0});assert([403,404].includes(foreign.status()));
+   const plan=await other.request.get(origin+"/v1/venture-cases/"+result.venture+"/reviewed-plan",{headers,maxRedirects:0});assert.equal(plan.status(),404);
+   const otherCounts=await counts(other);assert.equal(otherCounts.owner,h.owner_b);assert.equal(otherCounts.venture_cases,0);assert.equal(otherCounts.orders,0);assert.equal(otherCounts.planner_attempt_reservations,0);
+  }finally{await other.close()}
+  const witness=await counts(context);
+  assert.equal(witness.gateway.real_calls,0);assert.equal(witness.gateway.mock_calls,7);assert.equal(witness.planner_review_save_audits,1);assert.equal(witness.planner_review_update_audits,1);assert.equal(witness.planner_management_transition_audits,1);assert.equal(witness.orders,1);
+  assert.deepEqual(await page.evaluate(()=>window.__ownerMockUnexpected),[]);
+  console.log(JSON.stringify({...result.proof,ownerIsolation:true,conditionalEgressBlocked:true}));
+ }finally{await browser.close()}
+})().catch(()=>{console.error("Normal owner contract held at "+stage+"; no passing evidence");process.exitCode=1;});
