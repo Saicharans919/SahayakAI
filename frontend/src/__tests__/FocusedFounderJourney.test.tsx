@@ -200,7 +200,8 @@ test("focused optional comparison and privacy mask have a single contextual head
   const {fetcher}=mount();
   const c=focusedGuideCopy("en");
   click("mode-discover");
-  fireEvent.click(screen.getByText(c.moreIdeas,{selector:"summary"}));
+  expect(el("families-open")).toBeVisible();
+  expect(el("families-open")).toHaveAccessibleName(c.moreIdeas);
   click("families-open");
   currentHeading(c.moreIdeas,false);
   expect(el("families-panel")).toBeVisible();

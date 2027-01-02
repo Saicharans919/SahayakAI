@@ -1,0 +1,28 @@
+/* Opt-in learning shell only; the adult practice and account CSS are unchanged. */
+.learning-practice { padding-block: clamp(16px, 4vw, 44px); }
+.learning-practice .practice-lesson { margin-block-start: 12px; gap: 12px; }
+.learning-practice .practice-lesson h2 {
+  margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 730; line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.learning-practice .practice-lesson h2:focus { outline: 2px solid var(--primary); outline-offset: 3px; }
+.learning-practice .practice-lesson > p:first-of-type { font-size: 1.05rem; line-height: 1.55; }
+.learning-progress { display: grid; gap: 6px; margin-block-start: 14px; font-weight: 700; color: var(--ink); }
+.learning-progress-bars { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 5px; }
+.learning-progress-bars > span { height: 8px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); }
+.learning-progress-bars > span[data-current="true"] { outline: 2px solid var(--primary); outline-offset: 1px; }
+.learning-progress-bars > span[data-complete="true"] { background: var(--primary); border-color: var(--primary); }
+.learning-practice .practice-answers .practice-choice { grid-template-columns: minmax(0,1fr); }
+.learning-practice .practice-answers .practice-choice[aria-pressed="true"] {
+  border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--primary-soft); color: var(--ink);
+}
+.learning-practice .practice-feedback span { min-width: 0; overflow-wrap: anywhere; }
+.learning-primary {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; max-width: 100%; min-width: 48px; min-height: 48px; padding: 10px 14px;
+  border: 1px solid var(--primary); border-radius: 9px; background: var(--primary); color: var(--primary-ink);
+  font-size: 1rem; font-weight: 750; line-height: 1.4; text-align: center; overflow-wrap: anywhere;
+}
+.learning-primary svg { flex: none; width: 20px; height: 20px; }
+.learning-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.learning-actions > .practice-back { flex: 0 1 auto; font-size: 1rem; }

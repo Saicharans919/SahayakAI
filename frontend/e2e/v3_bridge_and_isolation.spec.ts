@@ -167,6 +167,7 @@ async function adult(page: Page, locale: Locale) {
 
 for (const locale of locales) {
   test(`${locale}: direct unknown and learning routes cannot hydrate or display an earlier adult account`, async ({ context, page }) => {
+    test.setTimeout(60_000);
     const verify = await boundary(context, page, true, true);
     await page.goto("/#/f04");
     await absentAdult(page);
@@ -192,6 +193,42 @@ for (const locale of locales) {
     await expect(answer).toContainText(/5\s+[-−]\s+3\s*=\s*2/);
     await expect(answer).toContainText("45");
     await expect(answer).not.toHaveText(retry);
+    // Traverse the whole local course on the real language/audience route; wrong
+    // choices cannot advance, and returning to a prior topic clears its answer.
+    await page.getByTestId("offline-learning-next").click();
+    await expect(page.getByTestId("offline-learning-lesson")).toHaveAttribute("data-lesson", "idea");
+    for (const [lesson, correct] of [["idea", 1], ["price", 0], ["change", 1], ["saving", 0], ["payment", 1], ["scam", 0]] as const) {
+      await expect(page.getByTestId("offline-learning-lesson")).toHaveAttribute("data-lesson", lesson);
+      await expect(page.getByTestId("offline-learning-next")).toHaveCount(0);
+      await page.getByTestId(`offline-learning-choice-${correct === 0 ? 1 : 0}`).click();
+      await expect(answer).toBeVisible();
+      await expect(page.getByTestId("offline-learning-next")).toHaveCount(0);
+      await page.getByTestId("offline-learning-retry").click();
+      await expect(answer).toHaveCount(0);
+      await page.getByTestId(`offline-learning-choice-${correct}`).click();
+      await expect(answer).toBeVisible();
+      await expect(page.getByTestId("offline-learning-practice").locator("input,textarea,a[href],form,audio,video,iframe")).toHaveCount(0);
+      await absentAdult(page);
+      await page.getByTestId("offline-learning-next").click();
+    }
+    await expect(page.getByTestId("offline-learning-done")).toBeVisible();
+    await page.getByTestId("offline-learning-previous").click();
+    await expect(page.getByTestId("offline-learning-lesson")).toHaveAttribute("data-lesson", "scam");
+    await expect(answer).toHaveCount(0);
+    await page.getByTestId("offline-learning-choice-0").click();
+    await page.getByTestId("offline-learning-next").click();
+    await page.getByTestId("offline-learning-replay").click();
+    await expect(page.getByTestId("offline-learning-lesson")).toHaveAttribute("data-lesson", "stock");
+    await expect(answer).toHaveCount(0);
+    await page.getByTestId("offline-learning-two").click();
+    await page.getByTestId("offline-learning-next").click();
+    await page.getByTestId("offline-learning-restart").click();
+    await expect(page.getByTestId("offline-learning-lesson")).toHaveAttribute("data-lesson", "stock");
+    await expect(answer).toHaveCount(0);
+    await page.getByTestId("offline-learning-exit").click();
+    await page.getByTestId("audience-learning").click();
+    await expect(page.getByTestId("offline-learning-lesson")).toHaveAttribute("data-lesson", "stock");
+    await expect(answer).toHaveCount(0);
     await page.getByTestId("offline-learning-exit").click();
     await expect(page.getByTestId("audience-gate")).toBeVisible();
     await absentAdult(page);

@@ -119,6 +119,43 @@ async function run() {
         if (stage === "skill") await g("skill-cook").click();
         if (stage === "offer") await g("skill-idea-0").click();
         for (const width of [320, 1348]) await checkDiscoveryLayout(stage, width);
+        if (stage === "initial") {
+          // At the actual focused discovery entry, compare an item and a service
+          // before any offer is selected. A known limit must outrank an unknown.
+          await page.setViewportSize({ width: 320, height: 720 });
+          const f = s => g("families-" + s);
+          await expect(f("open")).toBeVisible();
+          await f("open").click();
+          await f("goods-route").selectOption("make_to_order");
+          await f("goods-name").fill("Cloth bag");
+          await expect(f("check-goods")).toHaveAttribute("data-check-fact", "can_make");
+          await expect(f("check-goods")).toHaveAttribute("data-check-status", "unknown");
+          await f("goods-assets").selectOption("no");
+          await expect(f("check-goods")).toHaveAttribute("data-check-fact", "make_materials");
+          await expect(f("check-goods")).toHaveAttribute("data-check-status", "blocked");
+          await expect(f("choose-goods")).toHaveCount(0);
+          await f("service-route").selectOption("deliver_task");
+          await f("service-name").fill("Bag repair");
+          await f("service-ready").selectOption("yes");
+          await f("service-assets").selectOption("yes");
+          await f("service-time").selectOption("yes");
+          await f("service-reach").selectOption("requested_help");
+          await expect(f("choose-service")).toBeVisible();
+          await expect(f("check-goods")).toBeVisible();
+          await expect(f("choose-goods")).toHaveCount(0);
+          await page.evaluate(async () => { await document.fonts.ready; });
+          assert.equal(await page.evaluate(() => {
+            const card = document.querySelector('[data-testid="local-founder-families-check-goods"]');
+            const box = card?.getBoundingClientRect();
+            return !!box && box.left >= -1 && box.right <= innerWidth + 1 &&
+              card?.querySelectorAll("button, a, input, select").length === 0 &&
+              document.documentElement.scrollWidth <= innerWidth + 1;
+          }), true, lang + ": one blocked next check fits 320px and is not selectable");
+          await f("close").click();
+          await expect(f("check-goods")).toHaveCount(0);
+          await expect(f("open")).toBeVisible();
+          console.log(lang + ": adult no-spend next-check guidance passed");
+        }
       }
       await page.setViewportSize({ width: 320, height: 720 });
       console.log(lang + ": discovery layout passed 3 stages x 2 viewports");
