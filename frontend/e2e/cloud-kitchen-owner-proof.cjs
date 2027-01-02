@@ -57,16 +57,24 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
     const id={question:"planner-question",options:"planner-options",task:"planner-next-task"}[turn.interaction.kind];
     assert(id,"Reviewed fixture must yield question, options or task");
     await expect(q(id)).toBeVisible();
+    if(turn.interaction.kind==="question")await expect(q(id)).toContainText(turn.interaction.text);
+    if(turn.interaction.kind==="task")await expect(q(id)).toContainText(turn.interaction.task.title);
+    if(turn.interaction.kind==="options"){
+      await expect(q("planner-hypothesis")).toHaveCount(turn.interaction.options.length);
+      for(const option of turn.interaction.options)await expect(q("planner-hypothesis").filter({hasText:option.title})).toHaveCount(1);
+    }
     await expect(q("cofounder-text-input")).toBeVisible();
     await expect(q("cofounder-send-btn")).toBeVisible();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const btn=await q("cofounder-send-btn").boundingBox(); assert(btn && btn.width>=48 && btn.height>=48);
   };
   let prior=null; let permittedOperatingWrite=false;
-  const turn=async (perform,kind,locale) => {
+  const turn=async (perform,kind,locale,expectedText) => {
     const result=await http("/v1/cofounder/planner/turn",perform);
     const next=result.body; assert.equal(next.version,"founder-planner-ui-v1");
     assert.equal(result.request.action.kind,kind); assert.equal(result.request.locale,locale);
+    if(expectedText!==undefined)assert.equal(result.request.action.text,expectedText);
+    if(kind==="answer")assert.equal(result.request.action.question_id,prior.interaction.id);
     assert.equal(next.locale,locale);
     if(prior){assert.deepEqual(result.request.case_ref,prior.case_ref); assert.equal(next.case_ref.case_id,prior.case_ref.case_id); assert(next.case_ref.revision>prior.case_ref.revision);}
     else assert.equal(result.request.case_ref,null);
@@ -77,11 +85,11 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await openOwner(page); // Harness must login via real owner auth or create approved disposable owner.
   await expect(q(mockNoticeId)).toBeVisible();
   await expect(q(mockNoticeId)).toContainText(/mock|fixture|no live AI/i);
-  const first=await turn(()=>submit(OPENING),"start","en");
+  const first=await turn(()=>submit(OPENING),"start","en",OPENING);
   assert.equal(first.interaction.kind,"question");
-  const options=await turn(()=>submit(ANSWER),"answer","en");
+  const options=await turn(()=>submit(ANSWER),"answer","en",ANSWER);
   assert.equal(options.interaction.kind,"options");
-  const follow=await turn(()=>submit(OPTION_FOLLOWUP),"message","en");
+  const follow=await turn(()=>submit(OPTION_FOLLOWUP),"message","en",OPTION_FOLLOWUP);
   assert.equal(follow.interaction.kind,"options");
   const selected=follow.interaction.options.find(o=>/home|pre.order|ask/i.test(o.title));
   assert(selected,"Mock oracle must produce a contextual home/no-spend choice");
@@ -92,7 +100,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await q("lang-pill").click(); await q("lang-option-te").click();
   await expect(q("cofounder-workspace")).toHaveAttribute("lang","te");
   await expect(q("planner-next-task")).toBeVisible(); assert.deepEqual(prior.case_ref,beforeLocale);
-  await turn(()=>submit(TASK_FOLLOWUP),"message","te");
+  await turn(()=>submit(TASK_FOLLOWUP),"message","te",TASK_FOLLOWUP);
   assert.equal(prior.interaction.kind,"task");
   await q("lang-pill").click(); await q("lang-option-hi").click();
   await expect(q("cofounder-workspace")).toHaveAttribute("lang","hi");
@@ -159,7 +167,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   prior={...detail.latest_turn,case_ref:detail.case_ref};
   await expect(q("planner-owner-resumed")).toBeVisible();
   await screen(prior);
-  await turn(()=>submit(RESUMED_FOLLOWUP),"message","en");
+  await turn(()=>submit(RESUMED_FOLLOWUP),"message","en",RESUMED_FOLLOWUP);
   assert.equal(prior.interaction.kind,"task");
   const updated=await save(venture,1); assert.notEqual(updated.submittedOperationId,saved.submittedOperationId);
   await counts(2); proof.ownerPlanVersions=2;
